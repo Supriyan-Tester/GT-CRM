@@ -20,26 +20,41 @@
       .ret-kpi i{width:6px;height:32px;border-radius:4px;flex:none}
       .ret-kpi b{display:block;font-size:21px;font-weight:800;line-height:1.1}
       .ret-kpi span{font-size:12px;color:var(--muted)}
-      /* bar */
-      .ret-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-      .ret-bar .ret-count{margin-left:auto;font-size:12px;color:var(--muted)}
-      .ret-bar label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
-      .ret-bar input[type="date"]{border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:9px;padding:8px 10px;font:inherit;font-size:13px}
-      .ret-tabs{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:12px}
-      .ret-tab{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:9px;cursor:pointer;white-space:nowrap}
+      /* filter bar */
+      .ret-bar{display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap}
+      .ret-tabs{border:1px solid var(--border);background:var(--soft);padding:4px;border-radius:12px;display:flex;gap:4px}
+      .ret-tab{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:8px 14px;border-radius:9px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:6px}
       .ret-tab.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(15,23,42,.1)}
-      .ret-tab em{font-style:normal;margin-left:6px;font-size:11px;padding:1px 7px;border-radius:10px;background:var(--bg);color:var(--muted)}
+      .ret-tab em{font-style:normal;font-size:11px;padding:1px 7px;border-radius:10px;background:var(--bg);color:var(--muted)}
       .ret-tab.on em{background:var(--t-primary);color:var(--primary)}
-      /* layout */
+      /* calendar button */
+      .ret-date{position:relative;display:inline-flex;align-items:center;gap:8px}
+      .ret-datelbl{font-size:12px;font-weight:700;color:var(--muted)}
+      .ret-cal-btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 13px;border:1px solid var(--border);background:var(--card);color:var(--muted);border-radius:10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+      .ret-cal-btn:hover{border-color:var(--primary);color:var(--text)}
+      .ret-cal-btn.active{border-color:var(--primary);background:var(--t-primary);color:var(--primary)}
+      .ret-cal-btn svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .ret-x{border:1px solid var(--border);background:var(--card);color:var(--muted);width:38px;height:38px;border-radius:10px;cursor:pointer;font-size:14px;display:inline-flex;align-items:center;justify-content:center}
+      .ret-x:hover{color:var(--danger);border-color:var(--danger)}
+      .ret-x[hidden]{display:none}
+      .ret-bar .ret-count{margin-left:auto;font-size:12px;color:var(--muted)}
+      /* booting & layout */
+      body.ret-booting .ret-wrap{min-height:calc(100vh - 140px);display:flex;align-items:center;justify-content:center}
+      .ret-loading{padding:24px 16px;text-align:center;color:var(--muted);font-size:13px;font-weight:600}
+      body.ret-booting .ret-wrap > :not(#retLoading){display:none}
+      body.ret-booting .admin-hd,
+      body.ret-booting [class*="page-hd"]{visibility:hidden}
+      .ret-main.is-loading{display:none}
       .ret-main{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:16px;align-items:start}
+      .ret-main.is-empty{grid-template-columns:minmax(0,1fr)}
+      .ret-main.is-empty .ret-panel{display:none}
       .ret-list{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
-      .ret-rowc{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.5fr) 70px 130px 80px;gap:12px;align-items:center;padding:13px 16px;border-bottom:1px solid var(--border);cursor:pointer}
+      .ret-rowc{display:grid;grid-template-columns:minmax(0,1fr) 80px 140px 80px;gap:12px;align-items:center;padding:13px 16px;border-bottom:1px solid var(--border);cursor:pointer}
       .ret-rowc:last-child{border-bottom:0}
       .ret-rowc:hover{background:var(--soft)}
       .ret-rowc.sel{background:var(--t-primary);box-shadow:inset 3px 0 0 var(--primary)}
       .ret-rowc .shop{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ret-rowc .sub{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .ret-rowc .items{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ret-rowc .pcs{font-weight:700}
       .ret-rowc .time{font-size:12px;color:var(--muted);text-align:right}
       .ret-pill{font-size:11px;font-weight:700;padding:5px 10px;border-radius:20px;background:var(--soft);color:var(--muted);white-space:nowrap;justify-self:start}
@@ -69,7 +84,7 @@
       .ret-line i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
       .ret-step{display:flex;align-items:center;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg)}
       .ret-step button{border:0;background:var(--soft);color:var(--muted);width:32px;height:32px;font-size:16px;cursor:pointer}
-      .ret-step input{width:62px!important;border:0!important;text-align:center;font-weight:800!important;background:transparent!important;border-radius:0!important;padding:6px 2px!important;-moz-appearance:textfield}
+      .ret-step input{color:var(--text)!important;-webkit-text-fill-color:var(--text);color-scheme:inherit;font-family:inherit!important;width:62px!important;border:0!important;text-align:center;font-weight:800!important;background:transparent!important;border-radius:0!important;padding:6px 2px!important;-moz-appearance:textfield}
       .ret-step input::-webkit-outer-spin-button,.ret-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
       .ret-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
       .ret-f{font-size:11px;color:var(--muted);display:grid;gap:5px;min-width:0;align-content:start}
@@ -90,6 +105,12 @@
       .ret-empty{padding:28px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:14px}
       .ret-list .ret-empty{border:0}
       .ret-hint{font-size:12px;color:var(--muted)}
+      .ret-inv{padding:14px 18px;display:grid;gap:8px;background:var(--soft);border-bottom:1px solid var(--border)}
+      .ret-invrow{display:flex;gap:16px;align-items:flex-end}
+      .ret-invrow .ret-f{flex:1}
+      .ret-tc{text-align:right}
+      .ret-tc span{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+      .ret-tc b{font-size:22px;font-weight:800;color:var(--primary)}
       .ret-ledger{border:1px solid var(--primary);background:var(--t-primary);border-radius:12px;padding:12px;display:grid;gap:10px}
       .ret-ledger-title{font-size:13px;font-weight:800;color:var(--primary)}
       .ret-ledger-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;align-items:end}
@@ -98,19 +119,30 @@
       .ret-note[hidden]{display:none}
       .ret-done{color:var(--primary);font-weight:700;font-size:13px}
       .ret-dim{display:none}
-      @media (max-width:1100px){.ret-main{grid-template-columns:minmax(0,1fr) 380px}.ret-rowc{grid-template-columns:minmax(0,1.2fr) 60px 120px}.ret-rowc .items,.ret-rowc .time{display:none}}
+      @media (max-width:1100px){.ret-main{grid-template-columns:minmax(0,1fr) 380px}.ret-rowc{grid-template-columns:minmax(0,1fr) 70px 130px}.ret-rowc .time{display:none}}
       @media (max-width:800px){
         .ret-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
         .ret-main{grid-template-columns:1fr}
         .ret-tabs{width:100%}.ret-tab{flex:1;padding:7px 6px}
-        .ret-rowc{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"shop pill" "items pcs";gap:6px 10px;padding:14px}
-        .ret-rowc>div:nth-child(1){grid-area:shop}.ret-rowc .items{display:block;grid-area:items;font-size:12px}
-        .ret-rowc .pcs{grid-area:pcs;text-align:right}.ret-rowc .ret-pill{grid-area:pill;justify-self:end}.ret-rowc .time{display:none}
+        .ret-rowc{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"shop pill" "pcs pcs";gap:6px 10px;padding:14px}
+        .ret-rowc>div:nth-child(1){grid-area:shop}
+        .ret-rowc .pcs{grid-area:pcs;text-align:left;color:var(--muted);font-weight:600;font-size:12px}.ret-rowc .ret-pill{grid-area:pill;justify-self:end}.ret-rowc .time{display:none}
         .ret-panel{position:fixed;left:0;right:0;bottom:0;top:auto;max-height:88vh;border-radius:24px 24px 0 0;z-index:60;transform:translateY(105%);transition:transform .22s ease;box-shadow:0 -10px 30px rgba(15,23,42,.25)}
         .ret-main.open .ret-panel{transform:none}
         .ret-main.open .ret-dim{display:block;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:55}
         .ret-close{display:block}
-        .ret-bar .ret-count{margin-left:0;width:100%}
+        .ret-date{flex:1}.ret-cal-btn{flex:1;justify-content:center}.ret-datelbl{display:none}
+        .ret-bar .ret-count{width:auto}
+        .ret-step button{width:44px;height:44px}.ret-step input{padding:12px 2px!important}
+      }
+      /* Phone: the whole sheet scrolls as one page, and only the Approve button stays pinned at the bottom. */
+      @media (max-width:800px){
+        .ret-panel{display:block;overflow-y:auto;max-height:92vh;-webkit-overflow-scrolling:touch}
+        .ret-phead{position:sticky;top:0;background:var(--card);z-index:2}
+        .ret-pbody{overflow:visible;padding:14px 18px 8px}
+        .ret-pfoot{display:contents}
+        .ret-pfoot>.ret-note,.ret-pfoot>.ret-done{margin:0 18px 12px}
+        .ret-pfoot>.ret-actions{position:sticky;bottom:0;z-index:2;background:var(--card);border-top:1px solid var(--border);padding:12px 18px calc(14px + env(safe-area-inset-bottom,0px));margin:0}
       }
     </style>
   </head>
@@ -128,24 +160,29 @@
         let loadN = 0;
         let tab = "";
         let selId = "";
+        let dateOn = false;
         const sess = (GA.session && GA.session()) || {};
         const isSuper = sess.super === true;
 
+        document.body.classList.add("ret-booting");
         root.innerHTML = `
-          <div class="ret-wrap">
+          <div class="ret-wrap" id="retWrap">
             <p class="ret-intro">Check the goods that came back, put good units back in stock and confirm the credit for the customer's invoice.</p>
             ${isSuper ? "" : '<div class="ret-banner">Only the Super Admin can approve returns. You can view them here.</div>'}
             <div class="ret-kpis" id="retKpis"></div>
             <div class="ret-bar">
               <div class="ret-tabs" id="retTabs"></div>
-              <label>Date <input type="date" id="retDate"></label>
-              <button class="ret-btn" id="retClear" type="button">Clear date</button>
+              <div class="ret-date">
+                <input type="date" id="retDate" aria-label="Filter by date">
+                <button class="ret-x" id="retClear" type="button" aria-label="Clear date" title="Show all dates" hidden>✕</button>
+              </div>
               <span class="ret-count" id="retCount"></span>
             </div>
-            <div class="ret-main" id="retMain">
-              <div class="ret-list" id="retList"><div class="ret-empty">Loading…</div></div>
+            <div class="ret-loading" id="retLoading">Loading the returns...</div>
+            <div class="ret-main is-loading" id="retMain">
+              <div class="ret-list" id="retList"></div>
               <div class="ret-dim" id="retDim"></div>
-              <aside class="ret-panel" id="retPanel"><div class="ret-empty" style="border:0;margin:auto">Select a return</div></aside>
+              <aside class="ret-panel" id="retPanel"></aside>
             </div>
           </div>
         `;
@@ -242,6 +279,14 @@
           return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
         }
 
+        function formatDisplayDate(yyyyMmDd) {
+          if (!yyyyMmDd) return "All dates";
+          const parts = yyyyMmDd.split("-");
+          const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+          if (isNaN(d)) return yyyyMmDd;
+          return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+        }
+
         function timeLabel(ts) {
           const d = new Date(ts);
           if (isNaN(d)) return "";
@@ -305,12 +350,12 @@
                     <label class="ret-f supplier-box" hidden>Supplier name
                       <input class="company-name" placeholder="Required">
                     </label>
-                    <label class="ret-f">Credit to give (₹) · worker deducted ${money(suggested)}
-                      <input class="credit-amt" type="number" min="0" step="0.01" value="${suggested}">
-                    </label>
-                    <div class="ret-diff"></div>
                     <details class="ret-more">
-                      <summary>+ Note / reason</summary>
+                      <summary>+ Credit, note &amp; reason</summary>
+                      <label class="ret-f" style="margin-top:8px">Credit to give (₹) · worker deducted ${money(suggested)}
+                        <input class="credit-amt" type="number" min="0" step="0.01" value="${suggested}">
+                      </label>
+                      <div class="ret-diff"></div>
                       <div class="ret-row">
                         <label class="ret-f">Inspection note
                           <input class="inspection-note" placeholder="Condition, expiry…">
@@ -406,20 +451,21 @@
           }
           if (!isSuper) return "";
           return `
-            <div class="ret-ledger">
-              <div class="ret-ledger-title">Credit to the customer</div>
-              <div class="ret-ledger-grid">
-                <label class="ret-f">Invoice to reduce
-                  <select class="ledger-inv">${invOptions}</select>
-                </label>
-                <div class="ret-f">Total credit
-                  <div class="ret-total ledger-total">${money(defaultAmt)}</div>
-                </div>
-              </div>
-              <div class="ret-hint">Taken off the chosen invoice (up to what is still due). It can't be edited later, only reversed in Accounts.</div>
-            </div>
             <div class="ret-actions">
               <button class="ret-btn primary inspect" type="button">Approve return</button>
+            </div>`;
+        }
+
+        function invBarHtml(invOptions, defaultAmt) {
+          return `
+            <div class="ret-inv">
+              <div class="ret-invrow">
+                <label class="ret-f">Select invoice no.
+                  <select class="ledger-inv">${invOptions}</select>
+                </label>
+                <div class="ret-tc"><span>Total credit</span><b class="ledger-total">${money(defaultAmt)}</b></div>
+              </div>
+              <div class="ret-hint">Taken off the chosen invoice (up to what is still due). It can't be edited later, only reversed in Accounts.</div>
             </div>`;
         }
 
@@ -506,10 +552,11 @@
             <div class="ret-phead">
               <div>
                 <div class="ret-title">${esc(r.shop || "Customer not listed")}</div>
-                <div class="ret-meta">${esc(r.orderCode)} · ${esc(r.workerName)} · ${esc(new Date(r.createdAt).toLocaleString("en-IN"))}<br>${esc(r.id)}</div>
+                <div class="ret-meta">${esc(r.orderCode)} · ${esc(r.workerName)} · ${esc(new Date(r.createdAt).toLocaleString("en-IN"))}</div>
               </div>
               <div style="display:flex;gap:8px;align-items:center"><span class="ret-pill ${p[0]}">${p[1]}</span><button class="ret-close" type="button" aria-label="Close">✕</button></div>
             </div>
+            ${!inspected && isSuper ? invBarHtml(invOptions, defaultAmt) : ""}
             <div class="ret-pbody">
               <div class="ret-sec">${inspected ? "Items" : isSuper ? "Split each item" : "Items"}</div>
               ${r.items.map(function (item, idx) { return renderItem(item, inspected, idx === 0); }).join("")}
@@ -523,12 +570,14 @@
 
         function renderList() {
           const el = document.getElementById("retList");
+          const mainEl = document.getElementById("retMain");
           const list = rows.filter(function (r) { return groupOf(r) === tab; }).slice().reverse();
-          document.getElementById("retCount").textContent = list.length ? list.length + (list.length === 1 ? " return" : " returns") : "";
+          const shopCount = new Set(list.map(function (r) { return r.customerCode || r.orderCode || r.customerName || r.id; })).size;
+          document.getElementById("retCount").textContent = shopCount ? shopCount + (shopCount === 1 ? " shop" : " shops") : "";
           if (!list.length) {
-            const hasDate = Boolean(document.getElementById("retDate").value);
+            mainEl.classList.add("is-empty");
             el.innerHTML = `<div class="ret-empty">${
-              hasDate
+              dateOn
                 ? "No returns here on this date."
                 : tab === "inspect"
                   ? "Nothing to check. Everything has been inspected."
@@ -536,17 +585,14 @@
             }</div>`;
             return;
           }
+          mainEl.classList.remove("is-empty");
           el.innerHTML = list
             .map(function (r) {
               const p = pillFor(r);
-              const names = (r.items || [])
-                .map(function (i) { return esc(i.productName) + " ×" + esc(i.returnedQty); })
-                .join(", ");
               return `
                 <div class="ret-rowc ${r.id === selId ? "sel" : ""}" data-sel="${esc(r.id)}">
                   <div><div class="shop">${esc(r.shop || "Customer not listed")}</div><div class="sub">${esc(r.orderCode)} · ${esc(r.workerName)}</div></div>
-                  <div class="items">${names}</div>
-                  <div class="pcs">${esc(totalQty(r))} pcs</div>
+                                    <div class="pcs">${esc(totalQty(r))} pcs</div>
                   <span class="ret-pill ${p[0]}">${p[1]}</span>
                   <div class="time">${esc(timeLabel(r.createdAt))}</div>
                 </div>`;
@@ -554,15 +600,23 @@
             .join("");
         }
 
+        function finishBoot() {
+          document.body.classList.remove("ret-booting");
+          const loadingEl = document.getElementById("retLoading");
+          const mainEl = document.getElementById("retMain");
+          if (loadingEl) loadingEl.remove();
+          if (mainEl) mainEl.classList.remove("is-loading");
+        }
+
         function render() {
-          renderKpis(rows);
-          renderTabs(rows);
+          finishBoot();
           // First visit: land on a tab that has something in it.
           if (!tab) {
             const has = function (g) { return rows.some(function (r) { return groupOf(r) === g; }); };
             tab = has("inspect") ? "inspect" : has("supplier") ? "supplier" : has("closed") ? "closed" : "inspect";
-            renderTabs(rows);
           }
+          renderKpis(rows);
+          renderTabs(rows);
           const list = rows.filter(function (r) { return groupOf(r) === tab; }).slice().reverse();
           if (!list.some(function (r) { return r.id === selId; })) {
             // Desktop opens the first return; on phones the sheet stays closed until a tap.
@@ -574,7 +628,7 @@
         }
 
         function apply() {
-          const dateVal = document.getElementById("retDate").value;
+          const dateVal = dateOn ? document.getElementById("retDate").value : "";
           rows = dateVal
             ? all.filter(function (r) { return localDateStr(r.createdAt) === dateVal; })
             : all.slice();
@@ -603,6 +657,8 @@
               apply();
             })
             .catch(function (err) {
+              finishBoot();
+              document.getElementById("retMain").classList.add("is-empty");
               document.getElementById("retList").innerHTML = `<div class="ret-empty">${esc(err.message)}</div>`;
             });
         }
@@ -611,15 +667,30 @@
           document.getElementById("retMain").classList.toggle("open", on);
         }
 
-        document.getElementById("retDate").addEventListener("change", function () {
+        // Date filter: the theme's own calendar styles this input. Empty = all dates.
+        const dateEl = document.getElementById("retDate");
+        const clearEl = document.getElementById("retClear");
+
+        function syncDate() {
+          clearEl.hidden = !dateOn;
+        }
+        syncDate();
+
+        dateEl.addEventListener("change", function () {
+          dateOn = Boolean(dateEl.value);
+          syncDate();
           tab = "";
           apply();
         });
-        document.getElementById("retClear").addEventListener("click", function () {
-          document.getElementById("retDate").value = "";
+
+        clearEl.addEventListener("click", function () {
+          dateOn = false;
+          dateEl.value = "";
+          syncDate();
           tab = "";
           apply();
         });
+
         document.getElementById("retDim").addEventListener("click", function () {
           openSheet(false);
         });

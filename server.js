@@ -121,12 +121,18 @@ function persist() {
 function touch(key) {
   dirty.add(key);
 }
+let onWorkerRecordSaved = null; // set once the Accounts module is created
 function setItem(key, v) {
   // A saved change to the people lists may be a rename: find out before the write, then update every record that holds a copy.
   const before = !renaming && PEOPLE_KEYS.has(key) ? peopleNames() : null;
   db.items[key] = { v, rev: ++db.rev };
   touch(key);
   persist();
+  // A delivery employee's record was saved: make sure every bill marked Delivered has its ledger invoice.
+  if (onWorkerRecordSaved && typeof v === "string" && key.indexOf("gm_crm_data_v5__") === 0) {
+    const wid = key.slice("gm_crm_data_v5__".length);
+    setTimeout(() => { try { onWorkerRecordSaved(wid, jparse(v)); } catch (e) {} }, 300);
+  }
   if (before) {
     renaming = true;
     try {
@@ -3053,6 +3059,7 @@ function api(req, res, url) {
         );
       },
     });
+    onWorkerRecordSaved = (id, rec) => Promise.resolve().then(() => accountsRoutes.ensureDeliveredInvoices(id, rec)).catch((e) => console.error("Delivery invoice hook:", e && e.message));
     if (accountsRoutes.handle(req, res, url, s)) return;
   }
   // ---- Delivery order bridge: workers see only orders explicitly assigned to them ----

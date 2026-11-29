@@ -1470,7 +1470,42 @@ function createAccountsRoutes(config) {
     send(res, 404, { error: "Accounts endpoint not found." });
     return true;
   }
-  return { handle };
+  // When a bill is marked Delivered the ledger invoice is created right away (amount from today's plan, no photo needed),
+  // so Accounts no longer depends on the employee finishing the Collect payment sheet. Safe to repeat: the database
+  // function returns the existing invoice, and (customer, invoice no.) is unique.
+  const ensuredDelivery = new Set();
+  async function ensureDeliveredInvoices(workerId, rec) {
+    if (!URL || !KEY || !rec || !Array.isArray(rec.shops)) return;
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    for (const sh of rec.shops) {
+      if (!sh || sh.status !== "delivered") continue;
+      const code = String(sh.code || sh.customerCode || "").trim();
+      const invoiceNo = String(sh.billNo || "").trim();
+      if (!code || !invoiceNo) continue;
+      const mark = today + "|" + code + "|" + invoiceNo;
+      if (ensuredDelivery.has(mark)) continue;
+      const customer = customerLookup(code);
+      const stop = planStopFor({ role: "worker", id: workerId }, code, invoiceNo);
+      if (!customer || !stop) continue;
+      const amount = Math.round(Number(stop.amount));
+      if (!(amount > 0)) continue;
+      try {
+        await rpc("gm_accounts_create_delivery_invoice", {
+          p_customer_code: code,
+          p_customer_name: String(customer.name || customer.shopName || "Customer").slice(0, 120),
+          p_invoice_no: invoiceNo,
+          p_invoice_date: today,
+          p_amount: amount,
+          p_evidence_path: NO_PHOTO,
+          p_created_by: String(workerId).slice(0, 80),
+        });
+        ensuredDelivery.add(mark);
+      } catch (e) {
+        console.error("Delivery invoice auto-create (" + invoiceNo + "):", e.message); // tried again on the next save
+      }
+    }
+  }
+  return { handle, ensureDeliveredInvoices };
 }
 
 module.exports = { createAccountsRoutes };

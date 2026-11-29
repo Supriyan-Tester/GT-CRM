@@ -317,9 +317,32 @@
     return !!p.done || DP.closed(p, date);
   };
   // pending | delivered | retry | cancelled | unknown (a past day whose employee record has moved on)
+  // A past day: the employee's record has moved on, but visitLog keeps one entry per visit for each day (billNo + outcome).
+  function pastState(p, s, date) {
+    var rec = DP.recs[p.workerId],
+      day = rec && rec.visitLog && rec.visitLog[date],
+      best = null;
+    if (!day || !s.inv) return "unknown";
+    Object.keys(day).forEach(function (k) {
+      var v = day[k];
+      if (
+        v &&
+        v.billNo === s.inv &&
+        v.outcome &&
+        (!best || (v.doneAt || 0) >= (best.doneAt || 0))
+      )
+        best = v;
+    });
+    return best &&
+      (best.outcome === "delivered" ||
+        best.outcome === "retry" ||
+        best.outcome === "cancelled")
+      ? best.outcome
+      : "unknown";
+  }
   DP.stopState = function (p, s, date) {
     var r = DP.rec(p.workerId, date);
-    if (!r) return date < GA.today() ? "unknown" : "pending";
+    if (!r) return date < GA.today() ? pastState(p, s, date) : "pending";
     var x = (r.shops || []).filter(function (q) {
       return q.billNo === s.inv;
     })[0];
@@ -332,6 +355,11 @@
       return { key: "completed", label: "Completed", cls: "b-muted" };
     if (DP.started(p, date))
       return { key: "progress", label: "In Progress", cls: "b-success" };
+    // A past day that has visits on record was worked: it is not "Scheduled" any more.
+    var rr = DP.recs[p.workerId],
+      vd = rr && rr.visitLog && rr.visitLog[date];
+    if (date < GA.today() && vd && Object.keys(vd).length)
+      return { key: "completed", label: "Completed", cls: "b-muted" };
     return { key: "scheduled", label: "Scheduled", cls: "b-info" };
   };
   DP.counts = function (p, date) {
