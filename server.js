@@ -121,12 +121,18 @@ function persist() {
 function touch(key) {
   dirty.add(key);
 }
+let onWorkerRecordSaved = null; // set once the Accounts module is created
 function setItem(key, v) {
   // A saved change to the people lists may be a rename: find out before the write, then update every record that holds a copy.
   const before = !renaming && PEOPLE_KEYS.has(key) ? peopleNames() : null;
   db.items[key] = { v, rev: ++db.rev };
   touch(key);
   persist();
+  // A delivery employee's record was saved: make sure every bill marked Delivered has its ledger invoice.
+  if (onWorkerRecordSaved && typeof v === "string" && key.indexOf("gm_crm_data_v5__") === 0) {
+    const wid = key.slice("gm_crm_data_v5__".length);
+    setTimeout(() => { try { onWorkerRecordSaved(wid, jparse(v)); } catch (e) {} }, 300);
+  }
   if (before) {
     renaming = true;
     try {
@@ -3053,6 +3059,7 @@ function api(req, res, url) {
         );
       },
     });
+    onWorkerRecordSaved = (id, rec) => Promise.resolve().then(() => accountsRoutes.ensureDeliveredInvoices(id, rec)).catch((e) => console.error("Delivery invoice hook:", e && e.message));
     if (accountsRoutes.handle(req, res, url, s)) return;
   }
   // ---- Delivery order bridge: workers see only orders explicitly assigned to them ----
@@ -3243,6 +3250,16 @@ function api(req, res, url) {
               })),
             });
           setItem("gm_inventory_returns_v1", JSON.stringify(returns));
+          // Tell the office right away: the bill stays unreduced in the ledger until the Super Admin approves this return.
+          notifyAdmin(
+            "return_pending",
+            "Return waiting approval: " + (o.shop || o.code),
+            wk.name + " recorded a return" + (planInvNo ? " on bill " + planInvNo : "") + ": " +
+              returnedLines.slice(0, 3).map((x) => x.name + " x" + x.returnedQty).join(", ") +
+              (returnedLines.length > 3 ? " +" + (returnedLines.length - 3) + " more" : "") +
+              ". Credit Rs " + suggestedCredit + " is waiting for approval in Returns.",
+            wk.name,
+          );
         }
         o.stages = o.stages || {};
         o.stages.delivered = { at: now, by: wk.name + " (Delivery)" };
@@ -3341,6 +3358,15 @@ function api(req, res, url) {
           items,
         });
         setItem("gm_inventory_returns_v1", JSON.stringify(returns));
+        notifyAdmin(
+          "return_pending",
+          "Return waiting approval: " + (clean(b.shopName, 120) || shopCode || billNo),
+          wk.name + " recorded a return" + (billNo ? " on bill " + billNo : "") + ": " +
+            items.slice(0, 3).map((x) => x.productName + " x" + x.returnedQty).join(", ") +
+            (items.length > 3 ? " +" + (items.length - 3) + " more" : "") +
+            ". Credit Rs " + items.reduce((n, x) => n + x.provisionalCredit, 0) + " is waiting for approval in Returns.",
+          wk.name,
+        );
         logEvents(s, [
           { type: "order", text: "Recorded route return " + returnId },
         ]);
@@ -5570,6 +5596,17 @@ function api(req, res, url) {
   send(res, 404, { error: "not found" });
 }
 
+// Version of this deploy. Render sets RENDER_GIT_COMMIT, so the number stays the same while the server restarts or wakes up
+// and changes only with a new deploy. (On a computer, the start time is used.)
+const DEPLOY_VER = String(process.env.RENDER_GIT_COMMIT || process.env.DEPLOY_VERSION || Date.now()).slice(0, 12);
+// Adds ?v=<deploy> to the page's own scripts and style sheets, so every deploy makes phones fetch the new files once,
+// and keeps the long cache (no extra downloads) for the rest of the time. Links to other sites are left alone.
+function versionLinks(html) {
+  return html.replace(
+    /(\b(?:src|href)=)(["'])((?!https?:|\/\/|data:)[^"'?#]+\.(?:js|css))\2/gi,
+    (m, a, q, u) => a + q + u + "?v=" + DEPLOY_VER + q,
+  );
+}
 const ZIPPABLE = new Set([
     ".html",
     ".css",
@@ -5671,6 +5708,8 @@ function serveStatic(req, res, url) {
       // "no-cache" means: ask the server every time, but the answer is a tiny "not modified" while the file is unchanged. A new deploy changes the tag, so updates still show at once.
       const tag =
         'W/"' +
+        DEPLOY_VER +
+        "-" +
         st2.size.toString(36) +
         "-" +
         Math.floor(st2.mtimeMs).toString(36) +
@@ -5710,6 +5749,7 @@ function serveStatic(req, res, url) {
           res.writeHead(404);
           return res.end("Not found");
         }
+        if (ext === ".html") data = Buffer.from(versionLinks(data.toString("utf8")), "utf8");
         const done = (buf, used) => {
           if (used) hdr["Content-Encoding"] = used;
           if (ZIPPABLE.has(ext)) {

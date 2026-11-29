@@ -479,7 +479,17 @@ function createAccountsRoutes(config) {
             }
             return inv;
           });
-          const result = invoices.map((inv) => ({ ...inv, payments: (paymentsBy[inv.id] || []).sort((x, y) => String(x.at).localeCompare(String(y.at))), approvedPaid: Number((approved[inv.id] || 0).toFixed(2)), pendingAmount: Number((pending[inv.id] || 0).toFixed(2)), outstanding: Number((Number(inv.initial_outstanding) - (approved[inv.id] || 0)).toFixed(2)), availableToCollect: Number((Number(inv.initial_outstanding) - (approved[inv.id] || 0) - (pending[inv.id] || 0)).toFixed(2)) }));
+          // Returns the delivery person recorded that the Super Admin has not approved yet (the bill is not reduced for them).
+          const pendingReturnFor = (inv) => {
+            const list = db("gm_inventory_returns_v1"), key = String(inv.invoice_no || "").trim().toLowerCase();
+            let n = 0;
+            (Array.isArray(list) ? list : []).forEach((r) => {
+              if (r && r.status === "pending_inspection" && key && String(r.invoiceNo || "").trim().toLowerCase() === key && String(r.customerCode || "") === String(customerCode))
+                n += Number(r.suggestedCredit) || 0;
+            });
+            return Math.round(n * 100) / 100;
+          };
+          const result = invoices.map((inv) => ({ ...inv, pendingReturn: pendingReturnFor(inv), payments: (paymentsBy[inv.id] || []).sort((x, y) => String(x.at).localeCompare(String(y.at))), approvedPaid: Number((approved[inv.id] || 0).toFixed(2)), pendingAmount: Number((pending[inv.id] || 0).toFixed(2)), outstanding: Number((Number(inv.initial_outstanding) - (approved[inv.id] || 0)).toFixed(2)), availableToCollect: Number((Number(inv.initial_outstanding) - (approved[inv.id] || 0) - (pending[inv.id] || 0)).toFixed(2)) }));
           send(res, 200, { ok: true, customerCode, invoices: result, canEdit: !!canEditInvoice(session) });
         }).catch((e) => { console.error("Accounts invoice read:", e.message); send(res, 502, { error: "Unable to load customer ledger." }); });
       return true;
@@ -1460,7 +1470,42 @@ function createAccountsRoutes(config) {
     send(res, 404, { error: "Accounts endpoint not found." });
     return true;
   }
-  return { handle };
+  // When a bill is marked Delivered the ledger invoice is created right away (amount from today's plan, no photo needed),
+  // so Accounts no longer depends on the employee finishing the Collect payment sheet. Safe to repeat: the database
+  // function returns the existing invoice, and (customer, invoice no.) is unique.
+  const ensuredDelivery = new Set();
+  async function ensureDeliveredInvoices(workerId, rec) {
+    if (!URL || !KEY || !rec || !Array.isArray(rec.shops)) return;
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    for (const sh of rec.shops) {
+      if (!sh || sh.status !== "delivered") continue;
+      const code = String(sh.code || sh.customerCode || "").trim();
+      const invoiceNo = String(sh.billNo || "").trim();
+      if (!code || !invoiceNo) continue;
+      const mark = today + "|" + code + "|" + invoiceNo;
+      if (ensuredDelivery.has(mark)) continue;
+      const customer = customerLookup(code);
+      const stop = planStopFor({ role: "worker", id: workerId }, code, invoiceNo);
+      if (!customer || !stop) continue;
+      const amount = Math.round(Number(stop.amount));
+      if (!(amount > 0)) continue;
+      try {
+        await rpc("gm_accounts_create_delivery_invoice", {
+          p_customer_code: code,
+          p_customer_name: String(customer.name || customer.shopName || "Customer").slice(0, 120),
+          p_invoice_no: invoiceNo,
+          p_invoice_date: today,
+          p_amount: amount,
+          p_evidence_path: NO_PHOTO,
+          p_created_by: String(workerId).slice(0, 80),
+        });
+        ensuredDelivery.add(mark);
+      } catch (e) {
+        console.error("Delivery invoice auto-create (" + invoiceNo + "):", e.message); // tried again on the next save
+      }
+    }
+  }
+  return { handle, ensureDeliveredInvoices };
 }
 
 module.exports = { createAccountsRoutes };
