@@ -80,7 +80,7 @@
 .oc-ed{border:0;background:none;color:#2563eb;font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:4px}
 #ocView{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:99}#ocView img{max-width:94%;max-height:90%;border-radius:8px}
 </style>
-</head><body><div id="app"></div><script src="../assets/icons.js"></script><script src="sales.js"></script><script src="../shared/dropdown.js"></script>
+</head><body><div id="app"></div><script src="../assets/icons.js"></script><script src="sales.js"></script><script src="../shared/dropdown.js"></script><script src="../shared/photo-choose.js"></script>
 <script>
 Sales.start("payments",function(me,hello,main){
   var Q=new URLSearchParams(location.search),CODE=Q.get("c")||"",ORDER=Q.get("o")||"",FIX=Q.get("fix")||"";
@@ -229,7 +229,7 @@ showMore(id,on);showSum(id,false);if(on)ocUpdate(id);else recalc()}});
 document.querySelectorAll("[data-a]").forEach(function(i){i.oninput=function(){
 var m=/^(-?\d*\.\d{2})\d+$/.exec(i.value);if(m)i.value=m[1];dirty();ocUpdate(i.getAttribute("data-a"))}});
 document.querySelectorAll("[data-add]").forEach(function(b){var id=b.getAttribute("data-add"),f=$('[data-f="'+id+'"]');
-b.onclick=function(){f.click()};
+b.onclick=function(){gmPickPhoto(f)};
 f.onchange=function(){var file=f.files[0];if(!file)return;
 if(file.size>12*1024*1024){
 delete S.files[id];delete S.ev[id];delete S.evp[id];f.value="";b.className="oc-cam";b.textContent="📷";

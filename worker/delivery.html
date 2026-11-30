@@ -1921,6 +1921,7 @@
       })();
     </script>
     <script src="../shared/visit.js"></script>
+    <script src="../shared/photo-choose.js"></script>
     <script src="../shared/road-line.js"></script>
     <script>
       var urlParams = new URLSearchParams(window.location.search);
@@ -3174,6 +3175,14 @@
         );
         return sel ? sel.getAttribute("data-reason") : "Shop Closed";
       }
+
+      // Proof photo: ask Camera or Gallery first (the label would open the file picker directly)
+      document
+        .querySelector('label[for="modalPhotoInput"]')
+        .addEventListener("click", function (e) {
+          e.preventDefault();
+          gmPickPhoto(document.getElementById("modalPhotoInput"));
+        });
 
       // Photo Input feedback
       document

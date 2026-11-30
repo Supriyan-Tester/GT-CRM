@@ -409,6 +409,7 @@
           "</div></div>"
         );
       }
+      var seenCr = {};
       DP.$("apReview").innerHTML =
         '<div class="dpw-sums">' +
         box(GA.icon("calendar"), "Date", DP.niceDate(date)) +
@@ -469,9 +470,11 @@
           : "") +
         '<h4 class="dpw-sh">Shops &amp; invoices (' +
         rv.list.length +
-        ')</h4><div class="a-scroll"><table class="dp-table dpw-rt"><thead><tr><th>#</th><th>Code</th><th>Shop</th><th>Invoice</th><th class="r">Items</th><th class="r">Amount</th></tr></thead><tbody>' +
+        ')</h4><div class="a-scroll"><table class="dp-table dpw-rt"><thead><tr><th>#</th><th>Code</th><th>Shop</th><th>Invoice</th><th class="r">Items</th><th class="r">Amount</th><th class="r">Old credit</th></tr></thead><tbody>' +
         rv.list
           .map(function (s, i) {
+            var firstOfShop = !seenCr[s.code];
+            seenCr[s.code] = 1;
             return (
               "<tr><td>" +
               (i + 1) +
@@ -488,11 +491,15 @@
               (s.items || "-") +
               '</td><td class="r">' +
               R(s.amount) +
-              "</td></tr>"
+              '</td><td class="r apcr-c" data-crc="' + esc(s.code) + '"' + (firstOfShop ? ' data-first="1"' : "") + "></td></tr>" +
+              (firstOfShop
+                ? '<tr class="apcr-r" data-crr="' + esc(s.code) + '" style="display:none"><td colspan="7" class="apcr-d"></td></tr>'
+                : "")
             );
           })
           .join("") +
         "</tbody></table></div>" +
+        '<div id="apCredit"></div>' +
         '<div class="dp-tot"><span class="mu">' +
         (st.order === "nearest"
           ? "Starts at the first shop of the route, then goes to the nearest next shop. You can still change the order after creating the plan."
@@ -500,6 +507,163 @@
         "</span><span>Total <b>" +
         R(tot) +
         "</b></span></div>";
+      paintCredit(rv.list);
+      loadCredit(rv.list);
+    }
+    /* Old credit: unpaid bills of earlier days for the shops in this plan, shown on Review so the office can hand
+       those bills to the delivery person, who collects the old payment when visiting the shop. */
+    var creditList = [],
+      creditBusy = {};
+    st.credit = {};
+    st.crOpen = {};
+    function crStyle() {
+      if (document.getElementById("apcrCss")) return;
+      var el = document.createElement("style");
+      el.id = "apcrCss";
+      el.textContent =
+        ".apcr-pill{display:inline-flex;gap:6px;align-items:center;padding:5px 11px;border-radius:99px;border:1px solid #f4cf94;background:transparent;color:#b45309;font:700 12.5px Inter,sans-serif;white-space:nowrap;cursor:pointer}" +
+        ".apcr-t{width:100%;border-collapse:collapse;margin:2px 0 8px;border:1px solid var(--border,#e2e8f0);border-radius:10px;overflow:hidden}" +
+        ".apcr-t th{font:700 10.5px Inter,sans-serif;color:var(--muted,#64748b);text-align:left;padding:7px 8px;background:var(--t-primary,#f4f7f9);border-bottom:1px solid var(--border,#e2e8f0);text-transform:none;letter-spacing:0}" +
+        ".apcr-t td{padding:7px 8px;font:500 12.5px Inter,sans-serif;border-bottom:1px solid var(--border,#eef2f6);border-top:0;vertical-align:middle}" +
+        ".apcr-t tr:last-child td{border-bottom:0}" +
+        ".apcr-t .r{text-align:right}.apcr-t .mu{color:var(--muted,#94a3b8)}" +
+        ".apcr-d{padding:4px 0 6px!important;border:0!important}" +
+        ".dp-table .apcr-t{display:table}.dp-table .apcr-t thead{display:table-header-group}.dp-table .apcr-t tbody{display:table-row-group}.dp-table .apcr-t tr{display:table-row;padding:0;border:0}.dp-table .apcr-t td,.dp-table .apcr-t th{display:table-cell;grid-column:auto}" +
+        "@media(max-width:700px){.apcr-t th,.apcr-t td{padding:6px 4px;font-size:11px}.apcr-t th{font-size:9.5px}.apcr-c{grid-column:2/-1;justify-self:start}.apcr-d{grid-column:1/-1}}";
+      document.head.appendChild(el);
+    }
+    function dmy(d) {
+      var q = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ""));
+      return q ? q[3] + "/" + q[2] + "/" + q[1] : "";
+    }
+    function lastPaid(x) {
+      var p = (x.payments || []).filter(function (y) {
+        return y && (y.status === "approved" || y.status === "pending_approval");
+      });
+      return p.length ? p[p.length - 1] : null;
+    }
+    function oldBillsOf(code, planInv) {
+      return (st.credit[code] || [])
+        .filter(function (x) {
+          return Number(x.outstanding) > 0 && !(planInv[code] || {})[String(x.invoice_no).trim().toLowerCase()];
+        })
+        .sort(function (a, b) {
+          return String(a.invoice_date || "").localeCompare(String(b.invoice_date || ""));
+        });
+    }
+    function paintCredit(list) {
+      creditList = list || creditList;
+      crStyle();
+      var planInv = {},
+        codes = [],
+        seen = {},
+        shops = 0,
+        bills = 0,
+        total = 0;
+      creditList.forEach(function (s) {
+        (planInv[s.code] = planInv[s.code] || {})[String(s.inv).trim().toLowerCase()] = 1;
+        if (!seen[s.code]) {
+          seen[s.code] = 1;
+          codes.push(s.code);
+        }
+      });
+      codes.forEach(function (code) {
+        var cell = api.q('[data-crc="' + code + '"][data-first="1"]'),
+          det = api.q('[data-crr="' + code + '"]'),
+          d = st.credit[code];
+        if (!cell) return;
+        if (det) det.style.display = "none";
+        if (d === undefined) {
+          cell.innerHTML = '<span class="mu">...</span>';
+          return;
+        }
+        if (d === null) {
+          cell.innerHTML = '<span class="mu" title="Could not check old credit">?</span>';
+          return;
+        }
+        var open = oldBillsOf(code, planInv);
+        if (!open.length) {
+          cell.innerHTML = '<span class="mu">-</span>';
+          return;
+        }
+        var sum = open.reduce(function (a, x) {
+          return a + Number(x.outstanding || 0);
+        }, 0);
+        shops++;
+        bills += open.length;
+        total += sum;
+        var on = !!st.crOpen[code];
+        cell.innerHTML =
+          '<button type="button" class="apcr-pill">' +
+          open.length + (open.length > 1 ? " bills" : " bill") + " \u00b7 " + R(sum) + " " + (on ? "\u25b4" : "\u25be") +
+          "</button>";
+        cell.firstChild.onclick = function () {
+          st.crOpen[code] = !st.crOpen[code];
+          paintCredit();
+        };
+        if (det && on) {
+          det.style.display = "";
+          det.firstChild.innerHTML =
+            '<table class="apcr-t"><thead><tr><th>Invoice no</th><th>Date</th><th class="r">Amount</th><th class="r">Last collected</th><th class="r">Collected date</th></tr></thead><tbody>' +
+            open
+              .map(function (x) {
+                var lp = lastPaid(x);
+                return (
+                  "<tr><td><b>" + esc(x.invoice_no) + "</b></td><td>" + esc(dmy(x.invoice_date)) +
+                  '</td><td class="r"><b>' + R(Number(x.outstanding || 0)) + '</b></td><td class="r">' +
+                  (lp ? R(Number(lp.amount || 0)) + (lp.status === "pending_approval" ? ' <span class="mu">(pending)</span>' : "") : '<span class="mu">-</span>') +
+                  '</td><td class="r">' + (lp && dmy(lp.at) ? esc(dmy(lp.at)) : '<span class="mu">-</span>') + "</td></tr>"
+                );
+              })
+              .join("") +
+            "</tbody></table>";
+        }
+      });
+      var box = DP.$("apCredit"),
+        w = DP.workerById(wp && wp.get()) || {};
+      if (box)
+        box.innerHTML =
+          (shops
+            ? '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding:12px 16px;border-radius:14px;border:1.5px solid #f59e0b"><div><b>Old credit to collect</b> <span class="mu">\u00b7 ' +
+              shops + (shops > 1 ? " shops" : " shop") + " \u00b7 " + bills + (bills > 1 ? " bills" : " bill") +
+              " \u00b7 give to " + esc(w.name || "the delivery person") +
+              '</span></div><b style="color:#b45309;font-size:18px;white-space:nowrap">' + R(total) + "</b></div>"
+            : "") +
+          '<div class="mu" style="margin-top:10px;font-size:12.5px;line-height:1.4">Think a shop is missing an old invoice? Please update it in <a href="accounts.html" target="_blank" rel="noopener" style="color:var(--primary,#0f766e);font-weight:700;text-decoration:underline">Accounts &amp; Ledger</a> as soon as possible to keep the ledger neat and clean.</div>';
+    }
+    function loadCredit(list) {
+      var codes = [],
+        seen = {};
+      list.forEach(function (s) {
+        if (!s.code || seen[s.code]) return;
+        seen[s.code] = 1;
+        if (st.credit[s.code] === undefined && !creditBusy[s.code]) codes.push(s.code);
+      });
+      var next = 0;
+      function one() {
+        if (next >= codes.length) return;
+        var code = codes[next++];
+        creditBusy[code] = 1;
+        fetch("/api/accounts/customers/" + encodeURIComponent(code) + "/invoices", {
+          credentials: "same-origin",
+          cache: "no-store",
+        })
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .then(function (d) {
+            st.credit[code] = d && d.invoices ? d.invoices : null;
+          })
+          .catch(function () {
+            st.credit[code] = null;
+          })
+          .then(function () {
+            delete creditBusy[code];
+            paintCredit();
+            one();
+          });
+      }
+      for (var i = 0; i < 4; i++) one(); // a few shops at a time
     }
     function showDone(p) {
       var w = DP.workerById(p.workerId) || {};

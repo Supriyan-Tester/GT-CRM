@@ -140,6 +140,7 @@ textarea#note{min-height:72px;resize:vertical}
   <button class="go" id="okGo" type="button">Next Shop &rarr;</button></div></div>
 
 <script src="../shared/theme.js"></script>
+<script src="../shared/photo-choose.js"></script>
 <script>
 (function () {
   var $ = function (s) { return document.querySelector(s); },
@@ -405,7 +406,7 @@ textarea#note{min-height:72px;resize:vertical}
     document.querySelectorAll("[data-full]").forEach(function (b) { b.onclick = function () { var k = b.getAttribute("data-full"); $('[data-a="' + k + '"]').value = S.B[k].av.toFixed(2); bUpdate(k); }; });
     document.querySelectorAll("[data-add]").forEach(function (b) {
       var k = b.getAttribute("data-add"), f = $('[data-f="' + k + '"]');
-      b.onclick = function () { f.click(); };
+      b.onclick = function () { gmPickPhoto(f); };
       f.onchange = function () {
         var file = f.files[0]; if (!file) return;
         S.files[k] = file; uploadPhoto(file).catch(function () {});
