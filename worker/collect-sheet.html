@@ -362,7 +362,7 @@ textarea#note{min-height:72px;resize:vertical}
         '<div class="pbar"><i id="bar_' + k + '"></i></div><div class="rc"><span id="rcv_' + k + '">Paid ' + money(0) + '</span><span id="stay_' + k + '">Credit ' + money(b.out) + "</span></div>" +
         '<p class="hint" id="hint_' + k + '"></p>' +
         (cur ? payHtml("cur") + noteHtml() : '<div class="okrow"><button type="button" class="btn" data-ocancel="' + k + '">Cancel</button><button type="button" class="btn okb" data-ook="' + k + '" disabled>OK</button></div>') +
-        '<input type="file" data-f="' + k + '" accept="image/jpeg,image/png,image/webp" capture="environment" style="display:none"></div>' +
+        '<input type="file" data-f="' + k + '" accept="image/*" capture="environment" style="display:none"></div>' +
         '<div class="sm" id="sm_' + k + '"><div class="t">✓</div><div><p id="smT_' + k + '"></p><small id="smS_' + k + '"></small></div><button type="button" class="ed" data-oedit="' + k + '">Edit</button></div>' : "") + "</div>";
   }
   function renderBills() {

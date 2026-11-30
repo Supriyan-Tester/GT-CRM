@@ -1875,7 +1875,6 @@
           type="file"
           id="modalPhotoInput"
           accept="image/*"
-          capture="environment"
           style="display: none"
         />
         <button class="sh-btn sh-warn" id="modalRetryLaterBtn">
@@ -2186,6 +2185,21 @@
                   "<b>Invoice no: " + e(x.invoice_no) + '</b><br><small style="color:var(--muted)">Invoice date: ' + dmy(x.invoice_date) + '</small><br><b style="display:inline-block;margin-top:5px;padding:3px 10px;border-radius:8px;background:rgba(220,38,38,.12);color:var(--danger,#dc2626);font-size:15px">Due: ' + m(x.outstanding) + "</b></span>" +
                   (t && t !== "no-photo" ? '<button type="button" data-ev="/api/accounts/evidence/' + e(t) + '" onclick="gmZoom(this.getAttribute(\'data-ev\'))" style="border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;padding:0 16px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--hero1),var(--hero2));color:var(--on-hero);font:800 13px Inter,sans-serif;text-decoration:none;box-shadow:0 4px 12px rgba(15,118,110,.25)">View bill</button>' : "") + "</div>";
               }).join("") + "</div></details>";
+            // Today's delivery was cancelled, but the old credit can still be collected from this shop:
+            // the bottom "Cancelled" button turns into "Collect old credit".
+            if (shop.status === "cancelled") {
+              var g = document.getElementById("goodsDeliveredBtn");
+              if (g && !document.getElementById("collectOldBtn")) {
+                var cb = document.createElement("button");
+                cb.type = "button";
+                cb.className = "dv-mark";
+                cb.id = "collectOldBtn";
+                cb.textContent = "\u20b9 Collect old credit (" + m(sum) + ")";
+                g.style.display = "none";
+                g.parentNode.insertBefore(cb, g);
+                cb.onclick = function () { collectThenAdvance(true); };
+              }
+            }
           })
           .catch(function () {});
       })();
@@ -3213,7 +3227,8 @@
         });
 
       // After a delivery is saved: offer to collect payment in a popup, then go on to the next shop.
-      function collectThenAdvance() {
+      // oldOnly: the shop cancelled today's bill, so open the payment sheet for its old credit only.
+      function collectThenAdvance(oldOnly) {
         // Close the "No returns / Returns came" popup first, so it does not show behind the payment popup and flash up again afterwards.
         try {
           document.getElementById("returnsModal").classList.remove("active");
@@ -3237,9 +3252,9 @@
           "&area=" + encodeURIComponent(shop.area || shop.address || "") +
           "&phone=" + encodeURIComponent(shop.phone || "") +
           "&name=" + encodeURIComponent(shop.name || "") +
-          "&inv=" + encodeURIComponent(shop.billNo || "") +
-          "&amt=" + encodeURIComponent(Math.round(Number(shop.billAmount)) || "") +
-          "&ret=" + encodeURIComponent(Math.round(retDed * 100) / 100 || "");
+          "&inv=" + (oldOnly === true ? "" : encodeURIComponent(shop.billNo || "")) +
+          "&amt=" + (oldOnly === true ? "" : encodeURIComponent(Math.round(Number(shop.billAmount)) || "")) +
+          "&ret=" + (oldOnly === true ? "" : encodeURIComponent(Math.round(retDed * 100) / 100 || ""));
         document.body.appendChild(box);
         window.__collectBox = box;
         // Remember that this shop's payment popup is open, so a page refresh brings it back until "Done" is tapped.
