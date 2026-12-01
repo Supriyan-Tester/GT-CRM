@@ -31,6 +31,18 @@ function createAccountsRoutes(config) {
       throw new Error("A bill photo is required for old credit bills. Take the photo and try again.");
     }
   }
+  // Saves the NEWEST bill photo on the invoice. The earlier photo is kept in history (gm_accounts_invoice_photos); nothing is deleted.
+  async function setInvoicePhoto(invoiceId, evidencePath, byId) {
+    const path = String(evidencePath || "").trim();
+    if (!path || path === NO_PHOTO) return null;
+    if (!/^accounts\/evidence\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(path) || !files || !files.has(path)) throw new Error("Upload and verify the bill photo first.");
+    return rpc("gm_accounts_set_invoice_photo", { p_invoice_id: invoiceId, p_evidence_path: path, p_changed_by: String(byId || "").slice(0, 80) });
+  }
+  // Same, but never stops the payment that is being saved: a failure is only logged.
+  async function setInvoicePhotoSafe(invoiceId, evidencePath, byId) {
+    try { await setInvoicePhoto(invoiceId, evidencePath, byId); }
+    catch (e) { console.error("Invoice photo update (" + invoiceId + "):", e && e.message); }
+  }
   const notifyAdmin = config.notifyAdmin || (() => {});
   const logEvent = (session, text) => {
     try { if (config.logEvents) config.logEvents(session, [{ type: "accounts", text }]); } catch (e) {}
@@ -204,6 +216,27 @@ function createAccountsRoutes(config) {
       return true;
     }
 
+    // Pay Later with nothing received: save the new bill photo on the existing invoice (the earlier photo stays in history).
+    const invPhotoMatch = /^\/api\/accounts\/invoices\/([0-9a-f-]{36})\/photo$/i.exec(p);
+    if (req.method === "POST" && invPhotoMatch) {
+      if (!files || !canCollect(session)) { send(res, 403, { error: "Collection permission required." }); return true; }
+      const photoInvId = invPhotoMatch[1].toLowerCase();
+      body(req, (err, input) => {
+        if (err || !input || typeof input !== "object") return send(res, 400, { error: "Invalid request." });
+        if (!String(input.evidencePath || "").trim()) return send(res, 400, { error: "Upload the bill photo first." });
+        rest("gm_accounts_invoices?select=id,customer_code,invoice_no&id=eq." + encodeURIComponent(photoInvId) + "&limit=1").then((rows) => {
+          const inv = rows[0];
+          if (!inv || !canAccessCustomer(session, inv.customer_code)) { send(res, 404, { error: "Invoice not found." }); return null; }
+          if (session.role === "worker" && !config.isActiveDeliveryWorker(session.id)) { send(res, 403, { error: "Active Delivery employee account required." }); return null; }
+          return setInvoicePhoto(inv.id, input.evidencePath, session.id).then((out) => {
+            logEvent(session, "Updated bill photo of invoice #" + inv.invoice_no);
+            send(res, 200, { ok: true, result: out });
+          });
+        }).catch((e) => { if (e && !e.status && /^Upload/.test(e.message || "")) send(res, 400, { error: e.message }); else fail(res, e); });
+      }, 8 * 1024);
+      return true;
+    }
+
     // A bill on today's Daily plan that is not in Accounts yet: the first cash collection creates it (amount comes from the plan).
     if (req.method === "POST" && p === "/api/accounts/delivery-invoice") {
       if (!files || !canCollect(session)) { send(res, 403, { error: "Collection permission required." }); return true; }
@@ -225,7 +258,7 @@ function createAccountsRoutes(config) {
           const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
           rest("gm_accounts_invoices?select=id,customer_code,customer_name_snapshot&invoice_no=eq." + encodeURIComponent(invoiceNo) + "&limit=10").then((rows) => {
             const same = rows.find((x) => x.customer_code === customerCode);
-            if (same) return same.id;
+            if (same) return setInvoicePhotoSafe(same.id, evidencePath, session.id).then(() => same.id);
             if (rows.length) {
               send(res, 409, { error: "Invoice " + invoiceNo + " already belongs to " + (rows[0].customer_name_snapshot || rows[0].customer_code) + " (" + rows[0].customer_code + ")." });
               return null;
@@ -968,6 +1001,7 @@ function createAccountsRoutes(config) {
                 p_note: valid.note,
               }).then(async (result) => {
                 await closeCorrection(session, input && input.correctsId);
+                for (const part of valid.parts) for (const a of part.allocations) if (a.evidencePath && a.evidencePath !== NO_PHOTO) await setInvoicePhotoSafe(a.invoiceId, a.evidencePath, session.id);
                 notifyCollection(session, customer, valid.parts.reduce((n, x) => n + Number(x.total || 0), 0), valid.parts.map((x) => ({ cash: "Cash", upi: "UPI", bank_transfer: "Bank" }[x.method] || x.method)).join(" + "));
                 send(res, 201, { ...result, parts: valid.parts.map((x) => ({ method: x.method, total: x.total })) });
               });
@@ -1018,6 +1052,7 @@ function createAccountsRoutes(config) {
               });
             }).then(async (result) => {
               await closeCorrection(session, input && input.correctsId);
+              for (const a of valid.allocations) if (a.evidencePath && a.evidencePath !== NO_PHOTO) await setInvoicePhotoSafe(a.invoiceId, a.evidencePath, session.id);
               notifyCollection(session, customer, valid.allocations.reduce((n, a) => n + Number(a.amount || 0), 0), { cash: "Cash", upi: "UPI", bank_transfer: "Bank" }[valid.method] || valid.method);
               let autoApproved = false, approveError = "";
               if (input && input.autoApprove) {

@@ -526,11 +526,12 @@ textarea#note{min-height:72px;resize:vertical}
     try {
       var curA = amt("cur"), allocCur = [], allocOld = [];
       if (isCr && !(S.total > 0)) { // nothing received: everything stays on credit
-        if (S.cur && S.cur.id === "NEW") {
+        if (S.cur) {
           if (!S.files.cur) throw fe("Add bill photo.", '[data-add="cur"]');
           if (S.files.cur.size > 25 * 1024 * 1024) throw fe("Photo max 25 MB.", '[data-add="cur"]');
           var cu = await uploadPhoto(S.files.cur);
-          await api("/api/accounts/delivery-invoice", { customerCode: CODE, invoiceNo: INV, evidencePath: cu.evidencePath });
+          if (S.cur.id === "NEW") await api("/api/accounts/delivery-invoice", { customerCode: CODE, invoiceNo: INV, evidencePath: cu.evidencePath });
+          else await api("/api/accounts/invoices/" + S.cur.id + "/photo", { evidencePath: cu.evidencePath }); // bill already in Accounts: save the new photo on it
         }
         leaveSheet({ gmCollect: "done", credit: S.cur !== null });
         return;
