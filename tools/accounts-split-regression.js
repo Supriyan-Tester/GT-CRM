@@ -76,7 +76,9 @@ const post = (input, session) => new Promise((resolve) => {
   routes.handle({ method: "POST", input }, res, { pathname: "/api/accounts/collections/split", searchParams: new URLSearchParams() }, session);
 });
 const sales = { role: "sales", id: "e1", name: "Ravi" };
-const rpcCalls = () => calls.filter((c) => c.url.includes("/rpc/"));
+const PHOTO_RPC = "gm_accounts_set_invoice_photo"; // saves the newest bill photo on the invoice (separate from the payment itself)
+const rpcCalls = () => calls.filter((c) => c.url.includes("/rpc/") && !c.url.includes(PHOTO_RPC));
+const photoCalls = () => calls.filter((c) => c.url.includes("/rpc/" + PHOTO_RPC));
 const body = (extra) => base({ payments: [{ method: "cash", amount: 4500 }, { method: "upi", amount: 2500 }], ...extra });
 
 (async () => {
@@ -91,6 +93,7 @@ const body = (extra) => base({ payments: [{ method: "cash", amount: 4500 }, { me
   const ok = await post(body(), sales);
   assert.strictEqual(ok.status, 201);
   assert.strictEqual(rpcCalls().length, 1, "one database call for the whole visit");
+  assert.strictEqual(photoCalls().length, 2, "the newest bill photo is saved on each invoice that has one");
   assert(rpcCalls()[0].url.endsWith("/rpc/gm_accounts_record_split_collection"));
   const sent = JSON.parse(rpcCalls()[0].opts.body);
   assert.strictEqual(sent.p_request_key, "visit-1");
