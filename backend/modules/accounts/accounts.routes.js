@@ -1001,7 +1001,9 @@ function createAccountsRoutes(config) {
                 p_note: valid.note,
               }).then(async (result) => {
                 await closeCorrection(session, input && input.correctsId);
-                for (const part of valid.parts) for (const a of part.allocations) if (a.evidencePath && a.evidencePath !== NO_PHOTO) await setInvoicePhotoSafe(a.invoiceId, a.evidencePath, session.id);
+                const photoOf = {}; // one photo update per invoice (a split can list the same invoice in more than one part)
+                for (const part of valid.parts) for (const a of part.allocations) if (a.evidencePath && a.evidencePath !== NO_PHOTO) photoOf[a.invoiceId] = a.evidencePath;
+                for (const id of Object.keys(photoOf)) await setInvoicePhotoSafe(id, photoOf[id], session.id);
                 notifyCollection(session, customer, valid.parts.reduce((n, x) => n + Number(x.total || 0), 0), valid.parts.map((x) => ({ cash: "Cash", upi: "UPI", bank_transfer: "Bank" }[x.method] || x.method)).join(" + "));
                 send(res, 201, { ...result, parts: valid.parts.map((x) => ({ method: x.method, total: x.total })) });
               });
