@@ -590,8 +590,17 @@
         ".</p></div>";
       $("pmFoot").innerHTML = "";
       setTimeout(function () {
-        localStorage.removeItem("gm_logged_in");
-        location.href = "../login.html";
+        // End the server session too, so the worker is really signed out (not only on this page).
+        function go() {
+          localStorage.removeItem("gm_logged_in");
+          location.href = "../login.html";
+        }
+        try {
+          fetch("/api/logout", { method: "POST", credentials: "same-origin" }).then(go, go);
+          setTimeout(go, 3000);
+        } catch (e) {
+          go();
+        }
       }, 2500);
     };
     show();

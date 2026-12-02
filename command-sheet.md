@@ -68,3 +68,6 @@ node --env-file=.env -e "fetch(process.env.SUPABASE_URL+'/rest/v1/',{headers:{ap
 - Delete an employee: Admin, then Employees. If they have history, a second "Delete anyway?" popup appears.
 - Give a Sales employee collection access: Users & Admins, then Employee access, tick **Collections & cash handover**, then Save. They may need to sign out and in again.
 - Other docs are in the `docs/` folder (for example `SUPABASE-SETUP.md`).
+
+` Get-ChildItem -Force | Where-Object { $_.Name -notin 'node_modules','data','.env','.git','_backup_manual' } | Compress-Archive -DestinationPath ..\.zip -Force `                                
+                                                                               
