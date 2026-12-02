@@ -216,6 +216,38 @@ function createAccountsRoutes(config) {
       return true;
     }
 
+    // Bill history of one invoice: every bill photo it has had (newest first), plus each payment with its photo. Read only.
+    const photoHistMatch = /^\/api\/accounts\/invoices\/([0-9a-f-]{36})\/photo-history$/i.exec(p);
+    if (req.method === "GET" && photoHistMatch) {
+      if (!canBill(session) && !canCollect(session)) { send(res, 403, { error: "Customer Accounts permission required." }); return true; }
+      const histId = photoHistMatch[1].toLowerCase();
+      const evUrlH = (v) => (!v || v === NO_PHOTO ? null : "/api/accounts/evidence/" + (String(v).split("/").pop() || "").replace(/\.(jpg|png|webp)$/i, ""));
+      const nameOfH = (id) => { if (!id) return ""; const n = config.employeeName(String(id)); return n && n !== "Employee" ? n : String(id); };
+      (async () => {
+        const found = await rest("gm_accounts_invoices?select=id,customer_code,customer_name_snapshot,invoice_no,invoice_date,evidence_path,created_by,created_at&id=eq." + encodeURIComponent(histId) + "&limit=1");
+        const inv = found[0];
+        if (!inv || !canAccessCustomer(session, inv.customer_code)) { send(res, 404, { error: "Invoice not found." }); return; }
+        let changes = [];
+        try { changes = await rest("gm_accounts_invoice_photos?select=old_path,new_path,changed_by,changed_at&invoice_id=eq." + encodeURIComponent(inv.id) + "&order=changed_at.asc"); } catch (e) { changes = []; } // table is added by SQL phase 13
+        const photos = [];
+        const firstPath = changes.length ? changes[0].old_path : inv.evidence_path;
+        if (evUrlH(firstPath)) photos.push({ url: evUrlH(firstPath), by: nameOfH(inv.created_by), at: inv.created_at, kind: "original" });
+        for (const c of changes) if (evUrlH(c.new_path)) photos.push({ url: evUrlH(c.new_path), by: nameOfH(c.changed_by), at: c.changed_at, kind: "replaced" });
+        photos.reverse();
+        const allocs = await rest("gm_accounts_collection_allocations?select=id,amount,evidence_path,collection_id&invoice_id=eq." + encodeURIComponent(inv.id) + "&order=id");
+        const colIds = Array.from(new Set(allocs.map((x) => x.collection_id)));
+        const cols = colIds.length ? await rest("gm_accounts_collections?select=id,method,status,received_at,paid_on,collected_by,collector_name_snapshot&id=in.(" + colIds.join(",") + ")") : [];
+        const colById = {};
+        for (const c of cols) colById[c.id] = c;
+        const payments = allocs.map((a) => {
+          const c = colById[a.collection_id] || {};
+          return { amount: Number(a.amount || 0), method: c.method || "", status: c.status || "", at: c.received_at || null, paidOn: c.paid_on || null, by: c.collector_name_snapshot || nameOfH(c.collected_by), url: evUrlH(a.evidence_path) };
+        }).sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));
+        send(res, 200, { ok: true, invoice: { invoiceNo: inv.invoice_no, customerName: inv.customer_name_snapshot, invoiceDate: inv.invoice_date }, photos, payments });
+      })().catch((e) => fail(res, e));
+      return true;
+    }
+
     // Pay Later with nothing received: save the new bill photo on the existing invoice (the earlier photo stays in history).
     const invPhotoMatch = /^\/api\/accounts\/invoices\/([0-9a-f-]{36})\/photo$/i.exec(p);
     if (req.method === "POST" && invPhotoMatch) {
@@ -470,7 +502,7 @@ function createAccountsRoutes(config) {
         const colIds = Array.from(new Set(allocations.map((x) => x.collection_id)));
         let collections = [];
         for (let i = 0; i < colIds.length; i += 40)
-          collections = collections.concat(await rest("gm_accounts_collections?select=id,status,method,received_at,approved_at&status=eq.approved&id=in.(" + colIds.slice(i, i + 40).join(",") + ")"));
+          collections = collections.concat(await rest("gm_accounts_collections?select=id,status,method,received_at,approved_at,paid_on&status=eq.approved&id=in.(" + colIds.slice(i, i + 40).join(",") + ")"));
         const statement = buildStatement({ invoices, allocations, collections, from, to });
         send(res, 200, { ok: true, customer: { code: customerCode, name: String(customer.name || customer.shopName || customerCode), phone: String(customer.phone || "").slice(0, 40), address: String(customer.address || "").slice(0, 300) }, from, to, generatedAt: new Date().toISOString(), ...statement });
       })().catch((e) => { console.error("Accounts statement:", e.message); send(res, 502, { error: "Unable to load customer statement." }); });
@@ -482,7 +514,7 @@ function createAccountsRoutes(config) {
       let customerCode;
       try { customerCode = decodeURIComponent(invoiceMatch[1]); } catch (_) { send(res, 400, { error: "Invalid customer code." }); return true; }
       if (!customerCode || customerCode.length > 80 || !customerLookup(customerCode) || !canAccessCustomer(session, customerCode)) { send(res, 404, { error: "Customer not found." }); return true; }
-      rest("gm_accounts_invoices?select=id,customer_code,customer_name_snapshot,invoice_no,invoice_date,source_kind,original_amount,initial_outstanding,evidence_path,created_at,gm_accounts_invoice_edits(*),gm_accounts_invoice_adjustments(id,kind,amount,reason,created_by,created_at,reversed_at),gm_accounts_collection_allocations(invoice_id,amount,collection_id,gm_accounts_collections(status,method,received_at,collector_name_snapshot))&customer_code=eq." + encodeURIComponent(customerCode) + "&order=invoice_date.desc,created_at.desc")
+      rest("gm_accounts_invoices?select=id,customer_code,customer_name_snapshot,invoice_no,invoice_date,source_kind,original_amount,initial_outstanding,evidence_path,created_at,gm_accounts_invoice_edits(*),gm_accounts_invoice_adjustments(id,kind,amount,reason,created_by,created_at,reversed_at),gm_accounts_collection_allocations(invoice_id,amount,collection_id,gm_accounts_collections(status,method,received_at,paid_on,collector_name_snapshot))&customer_code=eq." + encodeURIComponent(customerCode) + "&order=invoice_date.desc,created_at.desc")
         .then(async (rows) => {
           // One database call: invoices with their payment allocations, edits, and adjustments.
           const approved = {}, pending = {};
@@ -507,7 +539,7 @@ function createAccountsRoutes(config) {
               else if (st === "pending_approval") pending[inv.id] = (pending[inv.id] || 0) + Number(a.amount || 0);
               if (st === "approved" || st === "pending_approval") {
                 const c = a.gm_accounts_collections || {};
-                (paymentsBy[inv.id] = paymentsBy[inv.id] || []).push({ amount: Number(Number(a.amount || 0).toFixed(2)), at: c.received_at || null, by: String(c.collector_name_snapshot || "").slice(0, 80), method: c.method || "", status: st });
+                (paymentsBy[inv.id] = paymentsBy[inv.id] || []).push({ amount: Number(Number(a.amount || 0).toFixed(2)), at: c.received_at || null, paidOn: c.paid_on || null, by: String(c.collector_name_snapshot || "").slice(0, 80), method: c.method || "", status: st });
               }
             }
             return inv;
@@ -698,7 +730,7 @@ function createAccountsRoutes(config) {
       if (to) filter += "&received_at=lt." + encodeURIComponent(new Date(new Date(to + "T00:00:00+05:30").getTime() + 24 * 3600e3).toISOString());
       const IST = 5.5 * 3600e3, today = new Date(Date.now() + IST).toISOString().slice(0, 10);
       const monthStart = new Date(today.slice(0, 7) + "-01T00:00:00+05:30").toISOString();
-      const cols = "id,customer_code,customer_name_snapshot,collected_by,collector_name_snapshot,method,total_amount,note,status,received_at,approved_by,approved_at,rejection_reason,rejected_by,rejected_at,correction_note,correction_requested_by,correction_requested_at,visit_ref";
+      const cols = "id,customer_code,customer_name_snapshot,collected_by,collector_name_snapshot,method,total_amount,note,status,received_at,paid_on,approved_by,approved_at,rejection_reason,rejected_by,rejected_at,correction_note,correction_requested_by,correction_requested_at,visit_ref";
       const nameOf = (id) => { if (!id) return ""; const n = config.employeeName(String(id)); return n && n !== "Employee" ? n : String(id); };
       // The tile totals and the list are read at the same time (not one after the other), so the page loads faster.
       const noStats = url.searchParams.get("nostats") === "1";
@@ -1021,6 +1053,16 @@ function createAccountsRoutes(config) {
           const customer = customerLookup(input && input.customerCode);
           if (!customer || !canAccessCustomer(session, input && input.customerCode)) throw new Error("Customer not found or not assigned to your account.");
           if (session.role === "worker" && !config.isActiveDeliveryWorker(session.id)) throw new Error("Active Delivery employee account required.");
+          // "Paid on": the day the customer really paid (only a Super Admin with Billing permission may back-date).
+          let paidOn = "";
+          if (input && String(input.paidOn || "").trim()) {
+            paidOn = String(input.paidOn).trim();
+            const todayIst = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || isNaN(Date.parse(paidOn + "T00:00:00Z"))) throw new Error("Choose a valid Paid on date.");
+            if (paidOn > todayIst) throw new Error("Paid on cannot be in the future.");
+            if (paidOn === todayIst) paidOn = "";
+            else if (!(isSuperAdmin(session) && canBill(session))) throw new Error("Only a Super Admin with Billing permission can back-date a payment.");
+          }
           const requested = input && Array.isArray(input.allocations) ? input.allocations : [];
           const invoiceIds = Array.from(new Set(requested.map((x) => String((x && x.invoiceId) || "").trim()).filter(Boolean)));
           if (!invoiceIds.length || invoiceIds.length !== requested.length) throw new Error("Choose valid invoice allocations.");
@@ -1056,8 +1098,16 @@ function createAccountsRoutes(config) {
               await closeCorrection(session, input && input.correctsId);
               for (const a of valid.allocations) if (a.evidencePath && a.evidencePath !== NO_PHOTO) await setInvoicePhotoSafe(a.invoiceId, a.evidencePath, session.id);
               notifyCollection(session, customer, valid.allocations.reduce((n, a) => n + Number(a.amount || 0), 0), { cash: "Cash", upi: "UPI", bank_transfer: "Bank" }[valid.method] || valid.method);
-              let autoApproved = false, approveError = "";
-              if (input && input.autoApprove) {
+              let autoApproved = false, approveError = "", paidOnError = "";
+              if (paidOn) {
+                const paidColId = result && (result.collection_id || result.collectionId || result.id);
+                try {
+                  await rpc("gm_accounts_set_collection_paid_on", { p_collection_id: paidColId, p_paid_on: paidOn, p_changed_by: String(session.id).slice(0, 80) });
+                  logEvent(session, "Back-dated collection " + paidColId + " to " + paidOn);
+                } catch (e) { paidOnError = String((e && e.message) || "Could not save the Paid on date").slice(0, 200); }
+              }
+              // If the date could not be saved, do NOT approve: the payment stays in Pending approval so the ledger never gets a wrong date.
+              if (input && input.autoApprove && !paidOnError) {
                 if (!(isSuperAdmin(session) && canBill(session))) approveError = "Only a Super Admin with Billing permission can approve a collection straight away.";
                 else {
                   const colId = result && (result.collection_id || result.collectionId || result.id);
@@ -1071,7 +1121,7 @@ function createAccountsRoutes(config) {
                   }
                 }
               }
-              send(res, 201, Object.assign({}, result, { autoApproved, approveError }));
+              send(res, 201, Object.assign({}, result, { autoApproved, approveError, paidOnError }));
             })
             .catch((e) => fail(res, e));
         } catch (e) { send(res, 400, { error: e.message }); }

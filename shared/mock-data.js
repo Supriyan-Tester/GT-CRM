@@ -237,6 +237,39 @@
     return changed;
   }
 
+  // Self-repair: if this worker's record was rebuilt from the plan (every shop back to "pending") while this
+  // worker's own crew marks (gm_crew_<day>_<id>) still hold the real results, put those results back.
+  // Why: a blank or missing local copy makes applyTodayPlan treat the day as new; crewMerge only reads OTHER people's marks.
+  function replayOwnMarks(d) {
+    if (!d || !d.worker || !d.worker.id || !Array.isArray(d.shops)) return false;
+    var c;
+    try {
+      c = JSON.parse(localStorage.getItem("gm_crew_" + crewDay() + "_" + d.worker.id));
+    } catch (e) {
+      return false;
+    }
+    if (!c || typeof c !== "object") return false;
+    var changed = false,
+      marks = c.marks || {};
+    d.shops.forEach(function (sh) {
+      var m = marks[sh.billNo || sh.id];
+      if (!m || !m.f || typeof m.t !== "number" || (sh.sAt || 0) >= m.t) return;
+      Object.keys(m.f).forEach(function (f) {
+        sh[f] = m.f[f];
+      });
+      sh.sAt = m.t;
+      changed = true;
+    });
+    d.returns = d.returns || [];
+    (Array.isArray(c.returns) ? c.returns : []).forEach(function (r) {
+      if (r && r.id != null && !d.returns.some(function (x) { return x.id === r.id; })) {
+        d.returns.push(r);
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
   window.GM = {
     // Set to false before real workers use the app: hides the demo login helper.
     DEMO_MODE: false,
@@ -528,6 +561,7 @@
       });
       d.shops = shops;
       d.appliedPlan = tag;
+      replayOwnMarks(d);
       crewMerge(d);
       saveStore(d);
       return true;

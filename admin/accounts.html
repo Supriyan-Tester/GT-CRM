@@ -208,6 +208,7 @@
   var isSuper=!!(GA.session()&&GA.session().super);
   var currentCustomer="", invoices=[], pending=[], expandedInv={}, openMenuInvId=null;
   function dt(iso){var d=new Date(iso);return isNaN(d)?"":d.toLocaleString("en-IN",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit",timeZone:"Asia/Kolkata"});}
+  function dayOnly(s){var d=new Date(String(s).slice(0,10)+"T00:00:00+05:30");return isNaN(d)?"":d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"});}
   var METHOD={cash:"Cash",upi:"UPI",bank_transfer:"Bank transfer"};
   pg.innerHTML='<nav class="ac-crumb" aria-label="Breadcrumb"><a href="index.html">Home</a><span>›</span><span>Cash & Accounts</span><span>›</span><b>Accounts & Ledger</b></nav><div id="acStats"></div>'+
     '<section id="acLedger"><div class="card ac-card">'+
@@ -217,6 +218,7 @@
     '<div class="ac-note">Check the money and the bill photo before approving. Approval cannot be undone.</div>'+
     '<div class="a-scroll"><table class="a-table"><thead><tr><th>Received</th><th>Customer</th><th>Collector</th><th>Method</th><th class="ac-r">Total</th><th>Status</th><th></th></tr></thead><tbody id="acPendingRows"><tr><td colspan="7"><div class="a-empty">Loading approvals...</div></td></tr></tbody></table></div></div></section>'+
     '<div class="ac-menu" id="acRowMenu" role="menu"></div>'+
+    '<div class="ac-modal" id="acPhModal" role="dialog" aria-modal="true" aria-labelledby="acPhTitle"><div class="ac-modal-card ac-imp-card"><div class="ac-imp-head"><span class="ac-imp-ico">'+GA.icon("receipt")+'</span><div><div class="card-title" id="acPhTitle">Bill photo history</div><p class="ac-muted" id="acPhSub"></p></div><button class="ac-x" id="acPhClose" type="button" aria-label="Close">'+GA.icon("close")+'</button></div><div id="acPhBody"></div></div></div>'+
     '<div class="ac-modal" id="acOpenModal" role="dialog" aria-modal="true" aria-labelledby="acOpenTitle"><div class="ac-modal-card ac-imp-card"><div class="ac-imp-head"><span class="ac-imp-ico">'+GA.icon("upload")+'</span><div><div class="card-title" id="acOpenTitle">Import legacy opening invoice</div><p class="ac-muted">For old handwritten credit bills; records an opening receivable, not new sales revenue.</p></div><button class="ac-x" id="acOpenClose" type="button" aria-label="Close">'+GA.icon("close")+'</button></div><form id="acOpeningForm"><div class="ac-grid3"><div class="ac-field"><label for="acOpenCustomer">Customer <i>*</i></label><div class="ac-ico">'+GA.icon("user")+'<input type="hidden" id="acOpenCustomer"></div></div><div class="ac-field"><label for="acOpenNo">Invoice number <i>*</i></label><div class="ac-ico"><span class="ac-glyph">#</span><input id="acOpenNo" maxlength="80" placeholder="Enter invoice number" required></div></div><div class="ac-field"><label for="acOpenDate">Invoice date <i>*</i></label><div><input id="acOpenDate" type="date" required></div></div><div class="ac-field"><label for="acOpenOriginal">Original invoice amount (₹) <i>*</i></label><div class="ac-ico"><span class="ac-glyph">₹</span><input id="acOpenOriginal" type="number" min="0.01" step="0.01" placeholder="0.00" required></div></div><div class="ac-field"><label for="acOpenDue">Balance still to be paid (₹) <i>*</i></label><div class="ac-ico"><span class="ac-glyph">₹</span><input id="acOpenDue" type="number" min="0.01" step="0.01" placeholder="0.00" required></div><small class="ac-hint">Same as the original amount if nothing is paid yet.</small></div><div class="ac-field ac-wide"><label for="acOpenPhoto">Original bill photo <i>*</i></label><div class="ac-drop" id="acDrop">'+GA.icon("upload")+'<span><b>Choose file</b> or drag & drop</span><small id="acDropName">JPG, PNG or WEBP (max 5 MB)</small><input id="acOpenPhoto" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required></div></div></div>'+
     '<div class="ac-actions"><button class="btn ac-btn" id="acOpenSubmit" type="submit">'+GA.icon("check")+'Save opening invoice</button><button class="btn btn-outline ac-btn" id="acOpenCancel" type="button">Cancel</button><span class="ac-chip" id="acOpenMsg"></span></div></form></div></div>'+
     '<div class="ac-modal" id="acEditModal" role="dialog" aria-modal="true" aria-labelledby="acEditTitle"><div class="ac-modal-card ac-imp-card"><div class="ac-imp-head"><span class="ac-imp-ico">'+GA.icon("edit")+'</span><div><div class="card-title" id="acEditTitle">Edit invoice</div><p class="ac-muted" id="acEditSub"></p></div><button class="ac-x" id="acEditClose" type="button" aria-label="Close">'+GA.icon("close")+'</button></div><form id="acEditForm"><div class="ac-grid3"><div class="ac-field"><label for="acEditNo">Invoice number <i>*</i></label><div><input id="acEditNo" maxlength="80" required></div></div><div class="ac-field"><label for="acEditDate">Invoice date <i>*</i></label><div><input id="acEditDate" type="date" required></div></div><div class="ac-field"><label for="acEditOriginal">Bill total (₹) <i>*</i></label><div><input id="acEditOriginal" type="number" min="0.01" step="0.01" required></div></div><div class="ac-field"><label for="acEditDue">Opening due (₹) <i>*</i></label><div><input id="acEditDue" type="number" min="0.01" step="0.01" required></div><small class="ac-hint" id="acEditHint"></small></div><div class="ac-field ac-wide"><label for="acEditPhoto">New bill photo (optional)</label><div><input id="acEditPhoto" type="file" accept="image/jpeg,image/png,image/webp"></div></div><div class="ac-field ac-wide"><label for="acEditReason">Reason for change <i>*</i></label><div><input id="acEditReason" maxlength="200" placeholder="Example: amount typed wrong" required></div></div></div>'+
@@ -234,6 +236,7 @@
     '<div class="ac-adj-row"><div class="ac-field"><label for="acColAmount">Amount collected <i>*</i> <button type="button" class="ac-adj-link" id="acColAll">Full balance</button></label><div class="ac-adj-amt"><span>₹</span><input id="acColAmount" type="number" min="0.01" step="0.01" required></div></div>'+
     '<div class="ac-field"><label for="acColNote">Note (optional)</label><div><input id="acColNote" maxlength="200" placeholder="Example: Paid at office"></div></div></div>'+
     '<div class="ac-field"><label for="acColPhoto">Bill / receipt photo (optional)</label><div><input id="acColPhoto" type="file" accept="image/jpeg,image/png,image/webp"></div></div>'+
+    '<div class="ac-field"><label for="acColPaidOn">Paid on (the day the customer paid)</label><div><input id="acColPaidOn" type="date"></div><small class="ac-muted">Keep today unless the money was received on an earlier day.</small></div>'+
     '<label class="ac-chk" style="margin:10px 0"><input id="acColAuto" type="checkbox" checked><span>Approve immediately and update customer ledger</span></label>'+
     '<div class="ac-actions"><button class="btn ac-btn" id="acColSubmit" type="submit">'+GA.icon("check")+'Save collection</button><button class="btn btn-outline ac-btn" id="acColCancel" type="button">Cancel</button><span class="ac-chip" id="acColMsg"></span></div></form></div></div>'+
     '<div class="ac-modal" id="acDetailModal" role="dialog" aria-modal="true"><div class="ac-modal-card"><div class="ac-modal-head"><h3>Collection details</h3><button class="btn btn-outline ac-btn" id="acModalClose" type="button">Close</button></div><div id="acDetailBody"></div></div></div>';
@@ -401,7 +404,7 @@
         t:p.at||"",
         dot:isApproved?"paid":"pend",
         title:"Payment via "+esc(METHOD[p.method]||p.method||"Payment"),
-        sub:(p.by?"Collected by "+esc(p.by):"")+(p.at?" · "+esc(dt(p.at)):""),
+        sub:(p.by?"Collected by "+esc(p.by):"")+(p.paidOn?" · Paid on "+esc(dayOnly(p.paidOn))+(p.at?" (entered "+esc(dt(p.at))+")":""):(p.at?" · "+esc(dt(p.at)):"")),
         amount:"− "+money(p.amount),
         badge:isApproved?'<span class="badge b-success">Approved</span>':'<span class="badge b-accent">Pending approval</span>'
       });
@@ -413,6 +416,37 @@
       }).join("")+
       '</div>';
   }
+  // Bill photo history: every bill photo this invoice has had (newest first) and each payment with its photo.
+  var PH_STATUS={pending_approval:"Waiting for approval",approved:"Approved",rejected:"Rejected",reversed:"Reversed",correction_requested:"Correction asked"};
+  function openPhotoHistory(invId){
+    var x=invoices.filter(function(i){return String(i.id)===String(invId);})[0];
+    if(!x)return;
+    $("acPhSub").textContent="Invoice #"+x.invoice_no+(x.customer_name_snapshot?" · "+x.customer_name_snapshot:"");
+    $("acPhBody").innerHTML='<div class="a-empty">Loading...</div>';
+    $("acPhModal").classList.add("open");
+    request("/api/accounts/invoices/"+encodeURIComponent(invId)+"/photo-history").then(function(d){
+      var photos=d.photos||[], pays=d.payments||[], h='<div class="card-title" style="margin:4px 0 8px">Bill photos <span class="ac-muted">(newest first)</span></div>';
+      if(!photos.length)h+='<div class="ac-muted" style="margin-bottom:16px">No bill photo saved for this invoice yet.</div>';
+      else h+='<div style="display:grid;gap:10px;margin-bottom:18px">'+photos.map(function(p,i){
+        var tag=i===0?"Latest photo":(p.kind==="original"?"First photo":"Earlier photo");
+        return '<div style="display:flex;gap:12px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:10px">'+
+          '<a href="'+esc(p.url)+'" target="_blank" rel="noopener" style="flex:none"><img src="'+esc(p.url)+'" alt="Bill photo" loading="lazy" style="width:84px;height:84px;object-fit:cover;border-radius:10px;display:block;background:var(--t-primary)"></a>'+
+          '<div><b>'+tag+'</b><div class="ac-muted" style="font-size:13px">'+esc(p.by||"")+(p.at?" · "+esc(dt(p.at)):"")+'</div><a href="'+esc(p.url)+'" target="_blank" rel="noopener" style="font-size:13px">Open full size</a></div></div>';
+      }).join("")+'</div>';
+      h+='<div class="card-title" style="margin:4px 0 8px">Payments on this bill</div>';
+      if(!pays.length)h+='<div class="ac-muted">No payments yet.</div>';
+      else h+='<div style="display:grid;gap:10px">'+pays.map(function(p){
+        return '<div style="display:flex;gap:12px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:10px">'+
+          (p.url?'<a href="'+esc(p.url)+'" target="_blank" rel="noopener" style="flex:none"><img src="'+esc(p.url)+'" alt="Payment photo" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:8px;display:block;background:var(--t-primary)"></a>':'<div class="ac-muted" style="flex:none;width:56px;text-align:center;font-size:12px">No photo</div>')+
+          '<div><b>'+money(p.amount)+'</b> · '+esc(METHOD[p.method]||p.method||"")+' · '+esc(PH_STATUS[p.status]||p.status||"")+'<div class="ac-muted" style="font-size:13px">'+esc(p.by||"")+(p.paidOn?" · Paid on "+esc(dayOnly(p.paidOn))+(p.at?" (entered "+esc(dt(p.at))+")":""):(p.at?" · "+esc(dt(p.at)):""))+'</div></div></div>';
+      }).join("")+'</div>';
+      $("acPhBody").innerHTML=h;
+    }).catch(function(e){$("acPhBody").innerHTML='<div class="ac-muted">'+esc(e.message||"Could not load the bill history.")+'</div>';});
+  }
+  $("acPhClose").onclick=function(){$("acPhModal").classList.remove("open");};
+  $("acPhModal").addEventListener("click",function(e){if(e.target===$("acPhModal"))$("acPhModal").classList.remove("open");});
+  document.addEventListener("keydown",function(e){if(e.key==="Escape")$("acPhModal").classList.remove("open");});
+
   function openRowMenuFor(invId, btn){
     var x=invoices.filter(function(i){return String(i.id)===String(invId);})[0];
     if(!x)return;
@@ -429,6 +463,7 @@
 
     var items=[];
     items.push('<button type="button" role="menuitem" data-m-hist="'+esc(x.id)+'"><span>'+(expandedInv[x.id]?"Hide history":"History")+'</span>'+(evCount?'<span class="ac-m-cnt">'+evCount+'</span>':'')+'</button>');
+    items.push('<button type="button" role="menuitem" data-m-photos="'+esc(x.id)+'"><span>Bill photo history</span></button>');
     if(canCollectNow){
       items.push('<button type="button" role="menuitem" class="ac-m-col" data-m-collect="'+esc(x.id)+'"><span>Collect</span></button>');
     }
@@ -514,6 +549,8 @@
     $("acColSub").textContent="Invoice #"+x.invoice_no+" · "+currentCustomer;
     $("acColAmount").value=Number(x.availableToCollect||0).toFixed(2);
     $("acColNote").value="";$("acColPhoto").value="";$("acColAuto").checked=true;
+    var tdy=new Date(Date.now()+19800000).toISOString().slice(0,10);
+    $("acColPaidOn").max=tdy;$("acColPaidOn").min=String(x.invoice_date||"").slice(0,10);$("acColPaidOn").value=tdy;
     cmsg("");colDraw();$("acColModal").classList.add("open");
     setTimeout(function(){$("acColAmount").focus();$("acColAmount").select();},50);
   }
@@ -535,6 +572,8 @@
       renderInvoices();
       return;
     }
+    var mPh=e.target.closest("[data-m-photos]");
+    if(mPh){var phid=mPh.getAttribute("data-m-photos");closeRowMenu();openPhotoHistory(phid);return;}
     var mCol=e.target.closest("[data-m-collect]");
     if(mCol){var cid=mCol.getAttribute("data-m-collect");closeRowMenu();startCollectInvoice(cid);return;}
     var mEdit=e.target.closest("[data-m-edit]");
@@ -635,6 +674,9 @@
     if(amt>max+0.004){cmsg("Amount cannot exceed "+money(max)+".","err");return;}
     var file=$("acColPhoto").files[0];
     if(file&&file.size>5*1024*1024){cmsg("Photo must be 5 MB or smaller.","err");return;}
+    var paidOnV=$("acColPaidOn").value, tdy2=new Date(Date.now()+19800000).toISOString().slice(0,10);
+    if(paidOnV&&paidOnV>tdy2){cmsg("Paid on cannot be in the future.","err");return;}
+    if(paidOnV&&collecting.invoice_date&&paidOnV<String(collecting.invoice_date).slice(0,10)){cmsg("Paid on cannot be before the bill date.","err");return;}
     colBusy=true;btn.disabled=true;
     try{
       var evidencePath="no-photo";
@@ -647,9 +689,11 @@
         method:colMethod,
         note:$("acColNote").value.trim(),
         autoApprove:$("acColAuto").checked,
+        paidOn:(paidOnV&&paidOnV!==tdy2)?paidOnV:"",
         allocations:[{invoiceId:collecting.id,amount:Number(amt.toFixed(2)),evidencePath:evidencePath}]
       })});
-      if(saved&&saved.autoApproved)toast("Collection recorded and approved.");
+      if(saved&&saved.paidOnError)toast("Recorded in Pending approval, but the Paid on date was NOT saved ("+saved.paidOnError+"). Reject it there and enter it again.");
+      else if(saved&&saved.autoApproved)toast("Collection recorded and approved.");
       else if($("acColAuto").checked)toast("Collection recorded but NOT approved: "+((saved&&saved.approveError)||"it is waiting in Pending approval.")+" It is in Pending approval.");
       else toast("Collection recorded (pending approval).");
       colBusy=false;closeCol();loadOverview();loadLedger();

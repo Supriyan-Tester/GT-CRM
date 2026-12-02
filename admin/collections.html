@@ -888,6 +888,11 @@
                 timeZone: "Asia/Kolkata",
               });
         }
+        function whenCol(x) {
+          var p = "";
+          if (x.paid_on) { var d = new Date(String(x.paid_on).slice(0, 10) + "T00:00:00+05:30"); if (!isNaN(d)) p = " · Paid on " + d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }); }
+          return when(x.received_at) + p;
+        }
         var SEARCH_SVG =
           '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
         var DL_SVG =
@@ -1106,7 +1111,7 @@
                   '</span><div class="mid"><b>' +
                   esc(x.customer_name_snapshot) +
                   "</b><small>" +
-                  esc(when(x.received_at)) +
+                  esc(whenCol(x)) +
                   " · " +
                   esc(METHOD[x.method] || x.method) +
                   (x.visit_ref ? " · Split" : "") +
@@ -1322,7 +1327,7 @@
             esc(METHOD[x.method] || x.method) +
             "</b></div>" +
             "<div><small>Received</small><b>" +
-            esc(when(x.received_at)) +
+            esc(whenCol(x)) +
             "</b></div>" +
             (x.note
               ? "<div><small>Note</small><b>" + esc(x.note) + "</b></div>"
@@ -1621,7 +1626,7 @@
               j.rows.forEach(function (x) {
                 out.push([
                   String(x.id).slice(0, 8).toUpperCase(),
-                  when(x.received_at),
+                  whenCol(x),
                   x.customer_name_snapshot,
                   x.customer_code,
                   x.invoices
