@@ -280,6 +280,17 @@ window.GMImg = {
   // loaded the OLD copy from the server over it. This marker lives in localStorage so it survives the page change: the next
   // page keeps this phone's copy and sends it again instead of replacing it. It is not a gm_ key, so it is never synced itself.
   var DIRTY = "gmq_dirty";
+  // New-device guard. When a worker signs in on a device, this holds that worker's id until this device has really READ the
+  // worker's record from the server. Until then the device never SAVES that record to the server, because what it holds
+  // is only a blank stub and sending it would erase the real deliveries. Offline work stays on the phone and is merged later.
+  var UNVERIFIED = "gmq_unverified";
+  function unverifiedId() {
+    try { return rawGet.call(ls, UNVERIFIED) || null; } catch (e) { return null; }
+  }
+  function holdWorkerSave(k) {
+    var u = unverifiedId();
+    return !!u && k === NS + u;
+  }
   function track(k) {
     return (
       (isWorker && typeof k === "string" && k.indexOf(NS) === 0) ||
@@ -496,6 +507,7 @@ window.GMImg = {
       markClean(k);
       return;
     }
+    if (holdWorkerSave(k)) return; // saved on the phone only (localStorage already has it); see UNVERIFIED above
     pending[k] = v;
     written[k] = Date.now();
     markDirty(k);
@@ -560,18 +572,28 @@ window.GMImg = {
         var locByKey = {};
         loc.shops.forEach(function (s, idx) {
           if (!s) return;
-          var key = (s.inv || s.code || "") + "|" + idx;
-          locByKey[key] = s;
+          var key = s.billNo || s.inv || s.code || "";
+          if (key) locByKey[key] = s;
         });
         srv.shops = srv.shops.map(function (s, idx) {
           if (!s) return s;
-          var key = (s.inv || s.code || "") + "|" + idx;
-          var lsItem = locByKey[key];
+          var key = s.billNo || s.inv || s.code || "";
+          var lsItem = key ? locByKey[key] : null;
           if (lsItem && lsItem.status && lsItem.status !== "pending" && (!s.status || s.status === "pending")) {
             changed = true;
             return lsItem;
           }
           return s;
+        });
+      }
+      // 4. Keep returns added on this phone that the server does not have yet (matched by id)
+      if (Array.isArray(loc.returns) && loc.returns.length) {
+        if (!Array.isArray(srv.returns)) srv.returns = [];
+        loc.returns.forEach(function (r) {
+          if (r && r.id != null && !srv.returns.some(function (x) { return x && x.id === r.id; })) {
+            srv.returns.push(r);
+            changed = true;
+          }
         });
       }
       return changed ? JSON.stringify(srv) : serverRaw;
@@ -640,7 +662,7 @@ window.GMImg = {
   // 1) Render from the local cache immediately, then hydrate from the server asynchronously.
   // Pages already listen for gm-sync and repaint when newer server data arrives.
   var adoptingWorker = false; // true only while a worker signs in on the login page (see GMSync.adoptWorker)
-  function hydrate(items, initial) {
+  function hydrate(items, initial, full) {
     if (!items || typeof items !== "object") return false;
     var startedAt = Date.now() - 50;
 
@@ -675,11 +697,20 @@ window.GMImg = {
       var id = wid(cur);
       if (id) {
         var mine = items[NS + id];
-        if (dirtyMap()[NS + id]) {
+        var unv = unverifiedId() === id;
+        // A successful read that contains this worker's record, or a FULL read that shows there is none (new employee),
+        // proves this device now knows the server's state. Only then may it save this record.
+        if (unv && ((mine && mine.v !== null) || full)) {
+          try { rawRem.call(ls, UNVERIFIED); } catch (e) {}
+          unv = false;
+        }
+        if (unv) {
+          // still unverified: do nothing with this record
+        } else if (dirtyMap()[NS + id]) {
           push(NS + id, cur);
         } else if (mine && mine.v !== null && cur !== mine.v) {
           if (applyOne(BLOB, NS + id, items)) changed = true;
-        } else if (!mine && initial) {
+        } else if (!mine && (initial || full)) {
           // Only a FULL server read can say the server has no record yet. An incremental read (since=N) leaves out
           // anything unchanged, so "missing" there means nothing and must not trigger a save.
           push(NS + id, cur);
@@ -736,6 +767,7 @@ window.GMImg = {
     adoptWorker: function (id) {
       if (!id || !/^[A-Za-z0-9_\-]{1,60}$/.test(id)) return Promise.resolve(false);
       adoptingWorker = true;
+      try { rawSet.call(ls, UNVERIFIED, id); } catch (e) {}
       try { rawSet.call(ls, BLOB, JSON.stringify({ worker: { id: id } })); } catch (e) {}
       return window.GMSync.pull().then(
         function (v) { adoptingWorker = false; return v; },
@@ -750,6 +782,7 @@ window.GMImg = {
         if (DATA_KEY.test(k)) rawRem.call(ls, k);
       });
       rawRem.call(ls, DIRTY);
+      rawRem.call(ls, UNVERIFIED);
       rawRem.call(ls, REV_KEY);
       rawRem.call(ls, KREV_KEY);
       krev = {};
@@ -771,7 +804,7 @@ window.GMImg = {
         .then(function (j) {
           rev = j.rev || 0;
           try { rawSet.call(ls, REV_KEY, String(rev)); } catch (e) {}
-          hydrate(j.items || {}, false);
+          hydrate(j.items || {}, false, true);
           return true;
         })
         .catch(function () { return false; });
@@ -781,7 +814,7 @@ window.GMImg = {
   // The local cache remains available immediately so existing page scripts can render.
   // The server refresh runs without blocking the browser's main thread.
   // Only fetch full state (?since=0) if localStorage has never synced before; otherwise fetch incremental changes!
-  var initialSince = rev > 0 ? rev : 0;
+  var initialSince = rev > 0 && !unverifiedId() ? rev : 0;
   window.GMSync.ready = isLogin ? Promise.resolve(false) : fetch(API + "/state?since=" + initialSince, {
     cache: "no-store",
     credentials: "same-origin"
@@ -797,7 +830,7 @@ window.GMImg = {
     .then(function (r) {
       rev = r.rev || 0;
       try { rawSet.call(ls, REV_KEY, String(rev)); } catch (e) {}
-      hydrate(r.items || {}, initialSince === 0);
+      hydrate(r.items || {}, initialSince === 0, initialSince === 0);
       hydrated = true;
       return true;
     })
@@ -809,7 +842,8 @@ window.GMImg = {
     for (var k in pending) send(k);
     if (document.hidden) return; // a background tab does not need live updates; it catches up when it is shown again
     var t0 = Date.now() - 50;
-    fetch(API + "/state?since=" + rev, { cache: "no-store" })
+    var needFull = !!unverifiedId();
+    fetch(API + "/state?since=" + (needFull ? 0 : rev), { cache: "no-store" })
       .then(function (r) {
         if (r.status === 401) {
           signedOut();
@@ -820,7 +854,9 @@ window.GMImg = {
       .then(function (r) {
         rev = r.rev;
         try { rawSet.call(ls, REV_KEY, String(rev)); } catch (e) {}
-        if (apply(r.items, t0)) {
+        var changedNow = apply(r.items, t0);
+        if (needFull && hydrate(r.items || {}, false, true)) changedNow = true;
+        if (changedNow) {
           try {
             window.dispatchEvent(new Event("gm-sync"));
           } catch (e) {}

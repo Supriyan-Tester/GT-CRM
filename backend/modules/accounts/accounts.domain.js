@@ -130,7 +130,7 @@ function buildStatement(input) {
     const col = colById.get(a.collection_id), inv = invById.get(a.invoice_id);
     if (!col || !inv) continue;
     const method = col.method === "upi" ? "UPI" : col.method === "bank_transfer" ? "Bank transfer" : "Cash";
-    entries.push({ date: istDate(col.approved_at || col.received_at), order: 1, type: "payment", ref: inv.invoice_no, detail: "Payment received (" + method + ")", debit: 0, credit: toPaise(a.amount), at: col.approved_at || col.received_at || "" });
+    entries.push({ date: col.paid_on ? String(col.paid_on).slice(0, 10) : istDate(col.approved_at || col.received_at), order: 1, type: "payment", ref: inv.invoice_no, detail: "Payment received (" + method + ")", debit: 0, credit: toPaise(a.amount), at: col.approved_at || col.received_at || "" });
   }
   entries.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.order - b.order || String(a.at).localeCompare(String(b.at)));
   let balance = 0, opening = 0, totalDebit = 0, totalCredit = 0;
