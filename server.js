@@ -4776,6 +4776,18 @@ function api(req, res, url) {
               : Number(e.km) || 0;
         if (!e.vehicle && typeof b.vehicle === "string")
           e.vehicle = b.vehicle.slice(0, 80);
+        // The worker's app decides "still punched in" from rec.shift, not from the attendance log, so closing only the log
+        // left the worker logged in. When the office closes the day the record is still showing, close the shift too.
+        // handoverCompleted is left as it is: the office closing a day must not mark the cash handover as done.
+        if (endKm > 0 && rec.dayKey === date) {
+          rec.shift = Object.assign(rec.shift && typeof rec.shift === "object" ? rec.shift : {}, {
+            punchedIn: true,
+            punchedOut: true,
+            punchOutTime: e.outTime,
+            endKm: endKm,
+            drivenKm: sk != null ? endKm - sk : Number(e.km) || 0,
+          });
+        }
         setItem("gm_crm_data_v5__" + id, JSON.stringify(rec));
         logEvents(s, [
           {
